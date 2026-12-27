@@ -145,19 +145,19 @@ const PlansSection: React.FC = () => {
   }
 
   return (
-    <section className="py-24 bg-white relative overflow-hidden">
+    <section className="py-12 sm:py-16 lg:py-20 bg-slate-50/90 relative overflow-hidden">
       {/* Decorative Blur */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-primary/5 rounded-full blur-3xl pointer-events-none"></div>
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[900px] bg-primary/5 rounded-full blur-3xl pointer-events-none"></div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="text-center mb-16">
-          <h2 className="text-sm font-bold text-primary tracking-widest uppercase mb-3">Pricing Plans</h2>
-          <h3 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-text-primary mb-6">Simple, Transparent Pricing</h3>
-          <p className="text-base sm:text-lg text-text-secondary max-w-2xl mx-auto leading-relaxed px-2">
+      <div className="w-full max-w-[1840px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-4 relative z-10">
+        <div className="text-center mb-10 sm:mb-12">
+          <h2 className="text-xs sm:text-sm font-bold text-primary tracking-widest uppercase mb-2 sm:mb-3">Pricing Plans</h2>
+          <h3 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold text-text-primary mb-4 sm:mb-6">Simple, Transparent Pricing</h3>
+          <p className="text-sm sm:text-base lg:text-lg text-text-secondary max-w-2xl mx-auto leading-relaxed px-2">
             Select a plan that fits your lifestyle. Pause or cancel anytime. No hidden fees, just great food delivered to you.
           </p>
           {selectedCity && (
-            <div className="mt-4 inline-flex items-center gap-2 bg-gray-50 border border-gray-200 px-4 py-1.5 rounded-full text-xs font-semibold text-gray-700 shadow-sm">
+            <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 bg-white border border-slate-200 px-4 py-1.5 rounded-full text-xs font-semibold text-gray-700 shadow-sm">
               <span>Showing plans for: <strong className="text-text-primary">{selectedCity}</strong></span>
               {selectedCategory && cityCategories[selectedCategory] && (
                 <span className="bg-red-100 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
@@ -174,83 +174,87 @@ const PlansSection: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 max-w-7xl mx-auto items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-flow-col xl:auto-cols-fr gap-6 sm:gap-5 xl:gap-3 2xl:gap-4 pt-4 items-stretch">
           {plans.map((plan) => {
             const isCustom = plan.key === 'customizable';
+            const isStandard = plan.key === 'standard';
+            const isFamily = plan.key === 'family';
             return (
               <div 
                 key={plan.key}
-                className={`relative rounded-[2.2rem] p-6 sm:p-8 transition-all duration-500 flex flex-col justify-between border-2 hover:-translate-y-2
+                className={`relative rounded-3xl p-6 sm:p-5 xl:p-4 2xl:p-6 transition-all duration-300 flex flex-col justify-between border-2 hover:-translate-y-1.5 min-w-0
                   ${plan.popular 
-                    ? 'border-primary shadow-2xl scale-[1.02] lg:scale-105 z-10 ring-4 ring-primary/10 bg-gradient-to-br from-white via-red-50/5 to-red-50/15' 
+                    ? 'border-primary bg-gradient-to-b from-red-50/50 via-white to-white shadow-[0_14px_36px_-10px_rgba(200,30,30,0.25)] z-10 ring-2 ring-primary/15' 
                     : isCustom
-                    ? 'border-amber-400 shadow-2xl scale-[1.02] lg:scale-105 z-10 ring-4 ring-amber-500/10 bg-gradient-to-br from-white via-amber-50/5 to-amber-50/15'
-                    : plan.key === 'standard'
-                    ? 'border-blue-100 shadow-[0_8px_30px_rgba(59,130,246,0.03)] hover:shadow-blue-200/30 hover:border-blue-300 bg-gradient-to-br from-white to-blue-50/10'
-                    : 'border-emerald-100 shadow-[0_8px_30px_rgba(16,185,129,0.03)] hover:shadow-emerald-200/30 hover:border-emerald-300 bg-gradient-to-br from-white to-emerald-50/10'
+                    ? 'border-amber-400 bg-gradient-to-b from-amber-50/60 via-white to-white shadow-[0_14px_36px_-10px_rgba(245,158,11,0.24)] z-10 ring-2 ring-amber-400/20'
+                    : isStandard
+                    ? 'border-blue-300 bg-gradient-to-b from-blue-50/45 via-white to-white shadow-[0_12px_30px_-10px_rgba(37,99,235,0.18)] hover:border-blue-500 hover:shadow-[0_18px_36px_-10px_rgba(37,99,235,0.25)]'
+                    : isFamily
+                    ? 'border-emerald-400 bg-gradient-to-b from-emerald-50/45 via-white to-white shadow-[0_12px_30px_-10px_rgba(16,185,129,0.18)] hover:border-emerald-500 hover:shadow-[0_18px_36px_-10px_rgba(16,185,129,0.25)]'
+                    : 'border-slate-300/90 bg-white shadow-[0_10px_28px_-10px_rgba(15,23,42,0.14),0_2px_6px_rgba(15,23,42,0.05)] hover:border-emerald-500 hover:shadow-[0_16px_34px_-10px_rgba(15,23,42,0.18)]'
                   }
                 `}
               >
                 {/* Custom/Popular Badge */}
                 {plan.badge && (
-                  <div className={`absolute -top-4 left-1/2 transform -translate-x-1/2 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-md whitespace-nowrap z-20
+                  <div className={`absolute -top-3.5 left-1/2 transform -translate-x-1/2 px-3 py-1 rounded-full text-[10px] xl:text-[9px] 2xl:text-[10px] font-black uppercase tracking-wider shadow-md whitespace-nowrap z-20
                     ${plan.popular 
                       ? 'bg-gradient-to-r from-primary to-primary-hover text-white shadow-red-200' 
                       : isCustom 
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-amber-200' 
-                      : plan.key === 'standard'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-emerald-600 text-white'}`}>
+                      : isStandard
+                      ? 'bg-blue-600 text-white shadow-blue-200'
+                      : 'bg-emerald-600 text-white shadow-emerald-200'}`}>
                     {plan.badge}
                   </div>
                 )}
                 
                 <div>
-                  <div className="text-center mb-6 mt-4">
-                    <h4 className={`text-xl font-black mb-1 flex items-center justify-center gap-1.5 ${
-                      plan.popular ? 'text-primary' : isCustom ? 'text-amber-600' : 'text-text-primary'
+                  <div className="text-center mb-4 mt-3">
+                    <h4 className={`text-xl sm:text-lg xl:text-base 2xl:text-xl font-black mb-1 flex items-center justify-center gap-1 leading-tight ${
+                      plan.popular ? 'text-primary' : isCustom ? 'text-amber-600' : isStandard ? 'text-blue-700' : isFamily ? 'text-emerald-700' : 'text-slate-900'
                     }`}>
-                      {isCustom && <Sparkles size={18} className="text-amber-500 animate-bounce" />}
-                      {plan.name}
+                      {isCustom && <Sparkles size={16} className="text-amber-500 shrink-0" />}
+                      <span>{plan.name}</span>
                     </h4>
                     {plan.description && (
-                      <p className="text-xs text-text-secondary mb-3 px-2 line-clamp-2">{plan.description}</p>
+                      <p className="text-xs xl:text-[11px] 2xl:text-xs text-slate-500 mb-3 px-1 line-clamp-2 leading-snug">{plan.description}</p>
                     )}
                     {isCustom ? (
-                      <div className="h-[52px] flex items-center justify-center">
-                        <span className="text-sm font-extrabold uppercase text-amber-600 tracking-wider bg-amber-50 border-2 border-amber-300 px-4 py-1.5 rounded-full shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+                      <div className="h-[48px] flex items-center justify-center">
+                        <span className="text-xs xl:text-[11px] 2xl:text-xs font-extrabold uppercase text-amber-700 tracking-wider bg-amber-100/80 border-2 border-amber-400 px-3.5 py-1.5 rounded-full shadow-xs whitespace-nowrap">
                           Flexible Price
                         </span>
                       </div>
                     ) : (
-                      <div className="flex items-end justify-center gap-1">
-                        <span className="text-xl font-bold text-text-secondary mb-1">$</span>
-                        <span className={`text-5xl font-black tracking-tight ${
-                          plan.popular ? 'text-primary' : plan.key === 'standard' ? 'text-blue-650' : 'text-emerald-650'
+                      <div className="flex items-end justify-center gap-0.5">
+                        <span className="text-lg xl:text-base 2xl:text-lg font-bold text-slate-500 mb-1">$</span>
+                        <span className={`text-4xl xl:text-3xl 2xl:text-[2.75rem] font-black tracking-tight leading-none ${
+                          plan.popular ? 'text-primary' : isStandard ? 'text-blue-600' : isFamily ? 'text-emerald-600' : 'text-slate-900'
                         }`}>
                           {plan.price}
                         </span>
-                        <span className="text-sm text-text-secondary font-semibold mb-1.5">/mo</span>
+                        <span className="text-xs text-slate-500 font-semibold mb-1">/mo</span>
                       </div>
                     )}
                   </div>
 
-                  <div className="w-full h-px bg-gradient-to-r from-transparent via-gray-200 to-transparent mb-6"></div>
+                  <div className="w-full h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent mb-4"></div>
 
-                  <ul className="space-y-4 mb-8">
+                  <ul className="space-y-2.5 mb-6">
                     {plan.features.map((feature, idx) => (
-                      <li key={idx} className="flex items-start text-sm text-text-secondary font-medium">
-                        <div className={`mt-0.5 mr-3 shrink-0 rounded-full p-0.5 
+                      <li key={idx} className="flex items-start text-sm sm:text-xs 2xl:text-[13px] text-slate-700 font-medium">
+                        <div className={`mt-0.5 mr-2 shrink-0 rounded-full p-0.5 
                           ${plan.popular 
-                            ? 'bg-primary/10 text-primary' 
+                            ? 'bg-red-100 text-primary' 
                             : isCustom 
-                            ? 'bg-amber-100 text-amber-650' 
-                            : plan.key === 'standard'
-                            ? 'bg-blue-105 text-blue-600'
-                            : 'bg-emerald-105 text-emerald-605'}`}>
-                          <Check size={12} strokeWidth={3} />
+                            ? 'bg-amber-100 text-amber-600' 
+                            : isStandard
+                            ? 'bg-blue-100 text-blue-600'
+                            : 'bg-emerald-100 text-emerald-600'}`}>
+                          <Check size={10} strokeWidth={3} />
                         </div>
-                        <span className="leading-snug text-slate-700">{feature}</span>
+                        <span className="leading-snug">{feature}</span>
                       </li>
                     ))}
                   </ul>
@@ -264,14 +268,16 @@ const PlansSection: React.FC = () => {
                       navigate('/subscription-checkout', { state: { plan } });
                     }
                   }}
-                  className={`w-full py-3.5 rounded-2xl font-black text-sm tracking-wide uppercase transition-all duration-300 shadow-md flex justify-center items-center gap-2 mt-auto
+                  className={`w-full py-3 xl:py-2.5 px-3 rounded-xl font-black text-xs tracking-wide uppercase transition-all duration-200 shadow-sm flex justify-center items-center gap-1.5 mt-auto
                     ${plan.popular 
                       ? 'bg-gradient-to-r from-primary to-primary-hover text-white hover:shadow-lg hover:shadow-primary/30 hover:brightness-110' 
                       : isCustom
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-lg hover:shadow-amber-500/30 hover:brightness-110'
-                      : plan.key === 'standard'
-                      ? 'bg-white text-blue-650 border-2 border-blue-200 hover:bg-blue-600 hover:text-white hover:border-blue-600'
-                      : 'bg-white text-emerald-650 border-2 border-emerald-200 hover:bg-emerald-650 hover:text-white hover:border-emerald-655'
+                      : isStandard
+                      ? 'bg-blue-600 text-white hover:bg-blue-700 shadow-blue-200'
+                      : isFamily
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-200'
+                      : 'bg-emerald-50 text-emerald-700 border-2 border-emerald-500 hover:bg-emerald-600 hover:text-white'
                     }
                   `}
                 >
