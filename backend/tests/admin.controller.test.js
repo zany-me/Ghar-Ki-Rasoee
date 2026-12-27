@@ -1328,6 +1328,13 @@ describe("AdminController", () => {
   });
 
   describe("updateMenuConfig", () => {
+    beforeEach(() => {
+      require("../src/models/menu.model").getMenuConfig.mockResolvedValue({
+        plans: { standard: { key: "standard", price: 190 } },
+        specialOfferings: { oneTime: { status: "active" } },
+      });
+    });
+
     it("should return 400 if config body invalid", async () => {
       const MenuModel = require("../src/models/menu.model");
       MenuModel.validateMenuConfig.mockImplementation(() => { throw new Error("Invalid menu configuration data"); });
@@ -1338,14 +1345,28 @@ describe("AdminController", () => {
     it("should update config and clear delivery cache", async () => {
       req.body = { plans: {}, weeklyMenus: {} };
       const MenuModel = require("../src/models/menu.model");
-      MenuModel.validateMenuConfig.mockReturnValue(req.body);
+      MenuModel.validateMenuConfig.mockImplementation((cfg) => cfg);
       MenuModel.updateMenuConfig.mockResolvedValue({});
 
       await AdminController.updateMenuConfig(req, res);
 
-      expect(MenuModel.updateMenuConfig).toHaveBeenCalledWith(req.body);
+      const saved = MenuModel.updateMenuConfig.mock.calls[0][0];
+      expect(saved.weeklyMenus).toEqual({});
       expect(cache.delete).toHaveBeenCalledWith("admin_today_deliveries");
-      expect(ResponseUtil.send).toHaveBeenCalledWith(res, 200, "Menu configuration updated successfully", req.body);
+      expect(ResponseUtil.send).toHaveBeenCalledWith(res, 200, "Menu configuration updated successfully", saved);
+    });
+
+    it("keeps the stored plan catalog when a stale menu editor posts plans", async () => {
+      req.body = { plans: {}, specialOfferings: {}, weeklyMenus: {} };
+      const MenuModel = require("../src/models/menu.model");
+      MenuModel.validateMenuConfig.mockImplementation((cfg) => cfg);
+      MenuModel.updateMenuConfig.mockResolvedValue({});
+
+      await AdminController.updateMenuConfig(req, res);
+
+      const saved = MenuModel.updateMenuConfig.mock.calls[0][0];
+      expect(saved.plans).toEqual({ standard: { key: "standard", price: 190 } });
+      expect(saved.specialOfferings).toEqual({ oneTime: { status: "active" } });
     });
 
     it("should handle error in updateMenuConfig", async () => {

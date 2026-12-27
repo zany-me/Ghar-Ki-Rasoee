@@ -60,8 +60,12 @@ const SubscriptionCheckout: React.FC = () => {
 
   const isOneTime = plan?.type === 'one-time';
 
+  const allowedPlanDays: string[] = Array.isArray(currentPlan?.allowedDeliveryDays) && currentPlan.allowedDeliveryDays.length > 0
+    ? currentPlan.allowedDeliveryDays
+    : ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
   const [selectedDays, setSelectedDays] = useState<string[]>(
-    plan?.customDetails?.deliveryDays || [
+    plan?.customDetails?.deliveryDays || plan?.allowedDeliveryDays || [
       'monday',
       'tuesday',
       'wednesday',
@@ -124,7 +128,9 @@ const SubscriptionCheckout: React.FC = () => {
             if (updatedTierPlan && !currentPlan.customDetails?.isCustomPlan) {
               setCurrentPlan((prev: typeof plan) => ({
                 ...prev,
-                price: updatedTierPlan.price
+                key: updatedTierPlan.key || prev.key,
+                price: updatedTierPlan.price,
+                allowedDeliveryDays: updatedTierPlan.allowedDeliveryDays || prev.allowedDeliveryDays,
               }));
             }
           }
@@ -199,7 +205,8 @@ const SubscriptionCheckout: React.FC = () => {
     const basePrice = currentPlan?.price || 0;
     if (isOneTime) return basePrice;
     if (currentPlan?.customDetails?.isCustomPlan) return basePrice;
-    const adjusted = (basePrice * selectedDays.length) / 6;
+    const denom = allowedPlanDays.length || 6;
+    const adjusted = (basePrice * selectedDays.length) / denom;
     return Math.round(adjusted * 100) / 100;
   };
 
@@ -431,6 +438,7 @@ const SubscriptionCheckout: React.FC = () => {
           {
             type: isOneTime ? 'one-time' : 'subscription',
             planName: currentPlan.name,
+            planKey: currentPlan.customDetails?.isCustomPlan ? undefined : currentPlan.key,
             amount: getAdjustedPrice(),
             deliveryAddress: address,
             city: selectedCity,
@@ -488,6 +496,7 @@ const SubscriptionCheckout: React.FC = () => {
             `${ENV.API_URL}/subscriptions`,
             {
               plan: currentPlan.name,
+              planKey: currentPlan.customDetails?.isCustomPlan ? undefined : currentPlan.key,
               planDetails: {
                 ...currentPlan,
                 price: getAdjustedPrice()
@@ -913,7 +922,7 @@ const SubscriptionCheckout: React.FC = () => {
                   Choose which days of the week you would like to receive deliveries. The price of your subscription scales dynamically based on the frequency.
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-2">
-                  {['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].map((day) => {
+                  {allowedPlanDays.map((day) => {
                     const isSelected = selectedDays.includes(day);
                     return (
                       <button

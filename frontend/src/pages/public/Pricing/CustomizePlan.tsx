@@ -10,7 +10,7 @@ import NumberInput from '../../../components/common/NumberInput';
 
 type Frequency = 'none' | 'threePerWeek' | 'daily';
 type SweetFrequency = 'none' | 'twicePerWeek';
-type BasePlanKey = 'basic' | 'standard' | 'premium' | 'scratch';
+type BasePlanKey = string;
 
 interface Selections {
   roti: number;
@@ -24,9 +24,14 @@ interface Selections {
 }
 
 interface PlanDetails {
+  key?: string;
   name: string;
   price: number;
   features: string[];
+  kind?: 'fixed' | 'builder';
+  allowCustomize?: boolean;
+  sortOrder?: number;
+  allowedDeliveryDays?: string[];
   components?: Partial<Selections>;
 }
 
@@ -51,10 +56,12 @@ interface Quote {
   selectedComponents: Selections;
 }
 
-const FALLBACK: Record<BasePlanKey, Selections> = {
-  basic: { roti: 4, sabji: 1, dal: 0, rice: 0, raitaFrequency: 'threePerWeek', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false },
-  standard: { roti: 8, sabji: 2, dal: 0, rice: 0, raitaFrequency: 'threePerWeek', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false },
+const FALLBACK: Record<string, Selections> = {
+  mini: { roti: 4, sabji: 1, dal: 0, rice: 0, raitaFrequency: 'none', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false },
+  basic: { roti: 6, sabji: 2, dal: 0, rice: 0, raitaFrequency: 'none', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false },
+  standard: { roti: 8, sabji: 2, dal: 0, rice: 0, raitaFrequency: 'none', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false },
   premium: { roti: 8, sabji: 2, dal: 0, rice: 0, raitaFrequency: 'daily', saladFrequency: 'none', sweetDishFrequency: 'twicePerWeek', saturdaySpecial: true },
+  family: { roti: 16, sabji: 2, dal: 2, rice: 0, raitaFrequency: 'none', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false },
   scratch: { roti: 8, sabji: 0, dal: 0, rice: 0, raitaFrequency: 'none', saladFrequency: 'none', sweetDishFrequency: 'none', saturdaySpecial: false }
 };
 
@@ -72,6 +79,10 @@ const CustomizePlan: React.FC = () => {
   const { selectedCity, selectedCategory, cityCategories, openCityModal } = useCity();
   const [basePlan, setBasePlan] = useState<BasePlanKey>('standard');
   const [plans, setPlans] = useState<Record<string, PlanDetails>>({});
+  const [scratchOffering, setScratchOffering] = useState<{ name: string; status: 'active' | 'hidden' }>({
+    name: 'Build from Scratch (Roti Only)',
+    status: 'active',
+  });
   const [selections, setSelections] = useState<Selections>(FALLBACK.standard);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,12 +92,34 @@ const CustomizePlan: React.FC = () => {
 
   const isScratch = basePlan === 'scratch';
 
+  const customizableBasePlans = useMemo(
+    () =>
+      Object.entries(plans)
+        .filter(([key, p]) => key !== 'customizable' && p.kind !== 'builder' && p.allowCustomize !== false)
+        .sort(([, a], [, b]) => (a.sortOrder ?? 500) - (b.sortOrder ?? 500))
+        .map(([key, p]) => ({ ...p, key })),
+    [plans]
+  );
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     axios.get(`${ENV.API_URL}/menu/plans`, { params: { city: selectedCity } })
       .then(({ data }) => {
-        if (active) setPlans(data?.data?.plans || {});
+        if (!active) return;
+        const loadedPlans = data?.data?.plans || {};
+        setPlans(loadedPlans);
+        if (data?.data?.specialOfferings?.scratch) {
+          setScratchOffering(data.data.specialOfferings.scratch);
+        }
+        const keys = Object.entries(loadedPlans)
+          .filter(([k, p]: [string, any]) => k !== 'customizable' && p.kind !== 'builder' && p.allowCustomize !== false)
+          .map(([k]) => k);
+        setBasePlan((prev) => {
+          if (prev === 'scratch' && data?.data?.specialOfferings?.scratch?.status !== 'hidden') return prev;
+          if (keys.includes(prev)) return prev;
+          return keys[0] || (data?.data?.specialOfferings?.scratch?.status !== 'hidden' ? 'scratch' : prev);
+        });
       })
       .catch(() => toast.error('Unable to load current plan pricing.'))
       .finally(() => {
@@ -109,7 +142,7 @@ const CustomizePlan: React.FC = () => {
       }));
     } else {
       setSelections({
-        ...FALLBACK[basePlan],
+        ...(FALLBACK[basePlan] || FALLBACK.standard),
         ...(plans[basePlan]?.components || {})
       });
     }
@@ -119,7 +152,7 @@ const CustomizePlan: React.FC = () => {
 
   const includedComponents = basePlan === 'scratch'
     ? FALLBACK.scratch
-    : { ...FALLBACK[basePlan], ...(plans[basePlan]?.components || {}) };
+    : { ...(FALLBACK[basePlan] || FALLBACK.standard), ...(plans[basePlan]?.components || {}) };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -262,42 +295,44 @@ const CustomizePlan: React.FC = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
-              {(['basic', 'standard', 'premium'] as const).map(key => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+              {customizableBasePlans.map((planItem) => (
                 <button
-                  key={key}
+                  key={planItem.key}
                   type="button"
-                  onClick={() => setBasePlan(key)}
+                  onClick={() => setBasePlan(planItem.key)}
                   className={`p-3 sm:p-4 rounded-xl border-2 capitalize font-bold text-xs sm:text-sm transition-all text-left flex flex-col justify-between ${
-                    basePlan === key
+                    basePlan === planItem.key
                       ? 'border-primary bg-primary/5 text-primary shadow-sm ring-1 ring-primary/20'
                       : 'border-gray-200 hover:border-gray-300 bg-white text-gray-700'
                   }`}
                 >
-                  <span className="truncate">{plans[key]?.name || key}</span>
+                  <span className="truncate">{planItem.name || planItem.key}</span>
                   <span className="block text-[11px] sm:text-xs font-normal text-text-secondary mt-1">
-                    {money(plans[key]?.price || 0)}
+                    {money(planItem.price || 0)}
                   </span>
                 </button>
               ))}
 
               {/* Build from Scratch Option */}
-              <button
-                type="button"
-                onClick={() => setBasePlan('scratch')}
-                className={`p-3 sm:p-4 rounded-xl border-2 font-bold text-xs sm:text-sm transition-all text-left flex flex-col justify-between relative overflow-hidden ${
-                  basePlan === 'scratch'
-                    ? 'border-amber-500 bg-amber-50/50 text-amber-900 shadow-sm ring-1 ring-amber-500/30'
-                    : 'border-gray-200 hover:border-amber-300 bg-white text-gray-700'
-                }`}
-              >
-                <div className="flex items-center gap-1">
-                  <span className="truncate font-extrabold">Build from Scratch</span>
-                </div>
-                <span className="block text-[11px] sm:text-xs font-semibold text-amber-700 mt-1">
-                  Roti Only Plan
-                </span>
-              </button>
+              {scratchOffering.status !== 'hidden' && (
+                <button
+                  type="button"
+                  onClick={() => setBasePlan('scratch')}
+                  className={`p-3 sm:p-4 rounded-xl border-2 font-bold text-xs sm:text-sm transition-all text-left flex flex-col justify-between relative overflow-hidden ${
+                    basePlan === 'scratch'
+                      ? 'border-amber-500 bg-amber-50/50 text-amber-900 shadow-sm ring-1 ring-amber-500/30'
+                      : 'border-gray-200 hover:border-amber-300 bg-white text-gray-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-1">
+                    <span className="truncate font-extrabold">Build from Scratch</span>
+                  </div>
+                  <span className="block text-[11px] sm:text-xs font-semibold text-amber-700 mt-1 truncate">
+                    {scratchOffering.name}
+                  </span>
+                </button>
+              )}
             </div>
 
             {isScratch && (

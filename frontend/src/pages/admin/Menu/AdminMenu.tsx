@@ -15,6 +15,7 @@ import {
   Plus
 } from 'lucide-react';
 import NumberInput from '../../../components/common/NumberInput';
+import AdminPlansManager from './AdminPlansManager';
 
 interface PlanConfig {
   name: string;
@@ -232,13 +233,6 @@ const AdminMenu: React.FC = () => {
   };
 
   // State update handlers
-  const updatePlanFeaturesArray = (planKey: string, newFeatures: string[]) => {
-    if (!config) return;
-    const updated = { ...config };
-    updated.plans[planKey].features = newFeatures;
-    setConfig(updated);
-  };
-
   const updatePricingRule = (key: Exclude<keyof CustomPricingRules, 'removal' | 'addition'>, value: number) => {
     if (!config) return;
     const updated = { ...config };
@@ -503,7 +497,7 @@ const AdminMenu: React.FC = () => {
             { id: 'pricing', label: 'Pricing & Add-ons', icon: Calculator, color: 'text-amber-600', activeBg: 'bg-amber-600', dot: 'bg-amber-500' },
             { id: 'cities', label: 'City Pricing & Zones', icon: MapPin, color: 'text-teal-600', activeBg: 'bg-teal-700', dot: 'bg-teal-500' },
             { id: 'menu', label: 'Weekly Menu Planner', icon: Calendar, color: 'text-blue-600', activeBg: 'bg-blue-700', dot: 'bg-blue-500' },
-            { id: 'tiers', label: 'Subscription Tiers', icon: Layers, color: 'text-purple-600', activeBg: 'bg-purple-700', dot: 'bg-purple-500' },
+            { id: 'tiers', label: 'Subscription Plans', icon: Layers, color: 'text-purple-600', activeBg: 'bg-purple-700', dot: 'bg-purple-500' },
             { id: 'images', label: 'Menu Sheets', icon: Image, color: 'text-rose-600', activeBg: 'bg-rose-700', dot: 'bg-rose-500' },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
@@ -1237,60 +1231,28 @@ const AdminMenu: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Plan Prices for this Zone */}
+                    {/* Zone Custom Base Price (per-plan zone prices are managed in Subscription Plans) */}
                     <div className="space-y-2 pt-2 border-t border-stone-200/50">
-                      <label className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">Zone Package Base Prices</label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/70">
-                          <span className="text-[10px] text-emerald-700 font-bold block">Basic</span>
-                          <div className="relative flex items-center mt-1">
-                            <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                            <NumberInput
-                              min={0}
-                              value={category.planPrices.basic}
-                              onChange={(val) => updateCityCategorySetting(catKey, 'basic', val)}
-                              className="w-full pl-5 pr-2 py-1 bg-stone-50/50 border border-stone-200 rounded text-xs font-bold text-stone-900"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/70">
-                          <span className="text-[10px] text-blue-700 font-bold block">Standard</span>
-                          <div className="relative flex items-center mt-1">
-                            <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                            <NumberInput
-                              min={0}
-                              value={category.planPrices.standard}
-                              onChange={(val) => updateCityCategorySetting(catKey, 'standard', val)}
-                              className="w-full pl-5 pr-2 py-1 bg-stone-50/50 border border-stone-200 rounded text-xs font-bold text-stone-900"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/70">
-                          <span className="text-[10px] text-purple-700 font-bold block">Premium</span>
-                          <div className="relative flex items-center mt-1">
-                            <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                            <NumberInput
-                              min={0}
-                              value={category.planPrices.premium}
-                              onChange={(val) => updateCityCategorySetting(catKey, 'premium', val)}
-                              className="w-full pl-5 pr-2 py-1 bg-stone-50/50 border border-stone-200 rounded text-xs font-bold text-stone-900"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/70">
-                          <span className="text-[10px] text-amber-700 font-bold block">Custom Base</span>
-                          <div className="relative flex items-center mt-1">
-                            <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                            <NumberInput
-                              min={0}
-                              value={category.planPrices.customizableBase}
-                              onChange={(val) => updateCityCategorySetting(catKey, 'customizableBase', val)}
-                              className="w-full pl-5 pr-2 py-1 bg-stone-50/50 border border-stone-200 rounded text-xs font-bold text-stone-900"
-                            />
-                          </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">Zone Pricing</label>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('tiers')}
+                          className="text-[10px] font-bold text-purple-700 hover:underline"
+                        >
+                          Edit per-plan prices in Subscription Plans →
+                        </button>
+                      </div>
+                      <div className="bg-white p-2.5 rounded-xl border border-stone-200/70 max-w-xs">
+                        <span className="text-[10px] text-amber-700 font-bold block">Build Your Own Base Price</span>
+                        <div className="relative flex items-center mt-1">
+                          <span className="absolute left-2 text-stone-400 text-xs">$</span>
+                          <NumberInput
+                            min={0}
+                            value={category.planPrices.customizableBase}
+                            onChange={(val) => updateCityCategorySetting(catKey, 'customizableBase', val)}
+                            className="w-full pl-5 pr-2 py-1 bg-stone-50/50 border border-stone-200 rounded text-xs font-bold text-stone-900"
+                          />
                         </div>
                       </div>
                     </div>
@@ -1502,95 +1464,10 @@ const AdminMenu: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: SUBSCRIPTION TIERS & FEATURES (Distinct Color Ribbons)             */}
+      {/* TAB 4: DYNAMIC SUBSCRIPTION PLANS & BUILDER                               */}
       {/* ========================================================================= */}
       {activeTab === 'tiers' && (
-        <div className="space-y-8">
-          <section className="bg-white rounded-3xl border border-stone-200/60 p-6 sm:p-8 lg:p-10 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.03)] space-y-6">
-            <div className="border-b border-stone-100 pb-5">
-              <span className="text-[10px] font-extrabold tracking-widest text-purple-800 bg-purple-100 border border-purple-200 px-2.5 py-0.5 rounded-md uppercase">
-                Customer Features
-              </span>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 mt-1">
-                Subscription Tier Inclusions
-              </h2>
-              <p className="text-stone-500 text-xs mt-1">
-                Configure the customer-facing feature bullet points displayed on the pricing selection cards. Base prices are managed in City Pricing &amp; Zones.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-6">
-              {[
-                { planKey: 'basic', label: 'Basic Tier', color: 'border-t-4 border-t-emerald-500 bg-emerald-50/15', badge: 'bg-emerald-100 text-emerald-800' },
-                { planKey: 'standard', label: 'Standard Tier', color: 'border-t-4 border-t-blue-500 bg-blue-50/15', badge: 'bg-blue-100 text-blue-800' },
-                { planKey: 'premium', label: 'Premium Tier', color: 'border-t-4 border-t-purple-500 bg-purple-50/15', badge: 'bg-purple-100 text-purple-800' },
-                { planKey: 'customizable', label: 'Custom Builder', color: 'border-t-4 border-t-amber-500 bg-amber-50/15', badge: 'bg-amber-100 text-amber-800' },
-              ].map(({ planKey, label, color, badge }) => {
-                const plan = config.plans[planKey];
-                if (!plan) return null;
-
-                return (
-                  <div key={planKey} className={`rounded-2xl border border-stone-200/80 ${color} p-5 space-y-4 flex flex-col justify-between`}>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between border-b border-stone-200/60 pb-3">
-                        <div>
-                          <h3 className="font-bold text-stone-900 capitalize text-sm">{label}</h3>
-                          <span className="text-[10px] text-stone-400 font-normal">Pricing card features</span>
-                        </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${badge}`}>
-                          {plan.features.length} points
-                        </span>
-                      </div>
-
-                      <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                        {plan.features.map((feature, idx) => (
-                          <div key={idx} className="flex gap-2 items-center group">
-                            <span className="w-5 h-5 rounded bg-white text-[9px] font-bold text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
-                              {idx + 1}
-                            </span>
-                            <input
-                              type="text"
-                              value={feature}
-                              onChange={(e) => {
-                                const newFeatures = [...plan.features];
-                                newFeatures[idx] = e.target.value;
-                                updatePlanFeaturesArray(planKey, newFeatures);
-                              }}
-                              className="px-3 py-1.5 text-xs font-semibold w-full border border-stone-200 rounded-lg focus:outline-none focus:border-stone-900 bg-white"
-                              placeholder={`Feature #${idx + 1}`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newFeatures = plan.features.filter((_, i) => i !== idx);
-                                updatePlanFeaturesArray(planKey, newFeatures);
-                              }}
-                              className="text-stone-300 hover:text-rose-600 p-1 transition shrink-0"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const newFeatures = [...plan.features, ""];
-                        updatePlanFeaturesArray(planKey, newFeatures);
-                      }}
-                      className="text-xs text-stone-800 hover:text-stone-950 font-bold flex items-center gap-1.5 pt-2 border-t border-stone-200/60 transition"
-                    >
-                      <Plus size={13} />
-                      <span>Add feature point</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
+        <AdminPlansManager onPlansChanged={fetchConfig} />
       )}
 
       {/* ========================================================================= */}

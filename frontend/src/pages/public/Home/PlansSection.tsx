@@ -8,46 +8,73 @@ import { useCity } from '../../../context/CityContext';
 interface Plan {
   key: string;
   name: string;
+  description?: string;
   price: number;
   features: string[];
   popular?: boolean;
   badge?: string;
+  sortOrder?: number;
+  kind?: 'fixed' | 'builder';
   roti?: number;
   sabziChoices?: number;
+  allowedDeliveryDays?: string[];
+  components?: Record<string, any>;
 }
 
 const staticFallbackPlans: Plan[] = [
   {
-    key: 'basic',
-    name: 'Basic', 
+    key: 'mini',
+    name: 'Mini Pack',
     price: 150,
-    features: ['4 Tawa Roti', '1 Sabzi (Choose from daily options)', 'Raita or Salad 3 times a week', '6 Days delivery', '100% Fresh Ingredients'],
+    features: ['4 Tawa Roti', '1 Sabzi (Choose from daily options)', 'No Sabzi Repeated for 20 Days', '6 Days delivery (Mon - Sat, Sunday Off)'],
     popular: false,
-    badge: ''
+    badge: '',
+    sortOrder: 10
+  },
+  {
+    key: 'basic',
+    name: 'Basic Pack',
+    price: 190,
+    features: ['6 Tawa Roti', '2 Sabzi (Choose from daily options)', 'No Sabzi Repeated for 20 Days', '6 Days delivery (Mon - Sat, Sunday Off)'],
+    popular: false,
+    badge: '',
+    sortOrder: 20
   },
   {
     key: 'standard',
-    name: 'Standard',
-    price: 190,
-    features: ['8 Tawa Roti', '2 Sabzi (Choose from daily options)', 'Raita or Salad 3 times a week', '6 Days delivery', '100% Fresh Ingredients'],
+    name: 'Standard Pack',
+    price: 200,
+    features: ['8 Tawa Roti', '2 Sabzi (Choose from daily options)', 'No Sabzi Repeated for 20 Days', '6 Days delivery (Mon - Sat, Sunday Off)'],
     popular: false,
-    badge: 'Recommended'
+    badge: 'Recommended',
+    sortOrder: 30
   },
   {
     key: 'premium',
-    name: 'Premium',
-    price: 220,
-    features: ['8 Tawa Roti', '2 Sabzi (Choose from daily options)', 'Daily Raita or Salad', 'Wednesday Dessert', 'Saturday: Special Food + Dessert', '6 Days delivery'],
+    name: 'Premium Pack',
+    price: 240,
+    features: ['8 Tawa Roti', '2 Sabzi (Choose from daily options)', 'Daily Raita', 'Saturday Special + Sweet Dish', '6 Days delivery (Mon - Sat, Sunday Off)'],
     popular: true,
-    badge: 'Most Popular'
+    badge: 'Most Popular',
+    sortOrder: 40
+  },
+  {
+    key: 'family',
+    name: 'Family Pack',
+    price: 360,
+    features: ['16 Tawa Roti', '2 Dal + 2 Sabzi (Choose from daily options)', 'No Sabzi Repeated for 20 Days', 'Rice on Demand', '6 Days delivery (Mon - Sat, Sunday Off)'],
+    popular: false,
+    badge: 'Best for Families',
+    sortOrder: 50
   },
   {
     key: 'customizable',
     name: 'Build Your Own Plan',
     price: 200,
-    features: ['Fully customizable daily meal choices', 'Customize Roti & Rice quantity', 'Choose Sabzi quantity (0 to 3)', 'Configure Raita and Desserts', 'Real-time dynamic pricing'],
+    features: ['Fully customizable daily meal choices', 'Customize Roti, Dal & Rice quantity', 'Choose Sabzi quantity (0 to 3)', 'Configure Raita, Salad & Desserts', 'Real-time dynamic pricing'],
     popular: false,
-    badge: 'Highly Flexible'
+    badge: 'Highly Flexible',
+    sortOrder: 900
   }
 ];
 
@@ -65,36 +92,35 @@ const PlansSection: React.FC = () => {
           params: { city: selectedCity }
         });
         const plansObj = res.data.data.plans;
-        const plansArray = Object.keys(plansObj).map(key => {
+        const plansArray: Plan[] = Object.keys(plansObj).map(key => {
           const plan = plansObj[key];
-          // Map popular/badge properties for visual hierarchy
-          let popular = false;
-          let badge = '';
-          if (key === 'premium') {
-            popular = true;
-            badge = 'Most Popular';
-          } else if (key === 'standard') {
-            badge = 'Recommended';
-          } else if (key === 'customizable') {
-            badge = 'Highly Flexible';
-          }
+          const isBuilder = key === 'customizable' || plan.kind === 'builder';
+          const badge = plan.badge !== undefined && plan.badge !== ''
+            ? plan.badge
+            : (key === 'premium' ? 'Most Popular' : key === 'standard' ? 'Recommended' : isBuilder ? 'Highly Flexible' : '');
+          const popular = key === 'premium' || badge.toLowerCase().includes('popular');
           return {
             key,
             name: plan.name,
+            description: plan.description,
             price: plan.price,
             features: plan.features || [],
             popular,
             badge,
-            roti: plan.roti,
-            sabziChoices: plan.sabziChoices
+            sortOrder: plan.sortOrder ?? (isBuilder ? 900 : 500),
+            kind: plan.kind || (isBuilder ? 'builder' : 'fixed'),
+            roti: plan.components?.roti ?? plan.roti,
+            sabziChoices: plan.components?.sabji ?? plan.sabziChoices,
+            allowedDeliveryDays: plan.allowedDeliveryDays,
+            components: plan.components,
           };
         });
 
-        // Ensure customizable is the last item
+        // Sort by admin-defined sortOrder, keeping Build Your Own last
         plansArray.sort((a, b) => {
-          if (a.key === 'customizable') return 1;
-          if (b.key === 'customizable') return -1;
-          return a.price - b.price;
+          if (a.key === 'customizable' || a.kind === 'builder') return 1;
+          if (b.key === 'customizable' || b.kind === 'builder') return -1;
+          return (a.sortOrder ?? 500) - (b.sortOrder ?? 500);
         });
 
         setPlans(plansArray);
@@ -148,7 +174,7 @@ const PlansSection: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 max-w-7xl mx-auto items-stretch">
           {plans.map((plan) => {
             const isCustom = plan.key === 'customizable';
             return (
@@ -181,12 +207,15 @@ const PlansSection: React.FC = () => {
                 
                 <div>
                   <div className="text-center mb-6 mt-4">
-                    <h4 className={`text-xl font-black mb-2 flex items-center justify-center gap-1.5 ${
+                    <h4 className={`text-xl font-black mb-1 flex items-center justify-center gap-1.5 ${
                       plan.popular ? 'text-primary' : isCustom ? 'text-amber-600' : 'text-text-primary'
                     }`}>
                       {isCustom && <Sparkles size={18} className="text-amber-500 animate-bounce" />}
                       {plan.name}
                     </h4>
+                    {plan.description && (
+                      <p className="text-xs text-text-secondary mb-3 px-2 line-clamp-2">{plan.description}</p>
+                    )}
                     {isCustom ? (
                       <div className="h-[52px] flex items-center justify-center">
                         <span className="text-sm font-extrabold uppercase text-amber-600 tracking-wider bg-amber-50 border-2 border-amber-300 px-4 py-1.5 rounded-full shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">

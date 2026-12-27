@@ -43,6 +43,10 @@ const Pricing: React.FC = () => {
   const [dishBoxes, setDishBoxes] = useState<Record<string, number>>({});
   const [extraRaita, setExtraRaita] = useState<boolean>(false);
   const [extraSweet, setExtraSweet] = useState<boolean>(false);
+  const [oneTimeOffering, setOneTimeOffering] = useState<{ name: string; status: 'active' | 'hidden' }>({
+    name: 'One-Time Meal',
+    status: 'active',
+  });
 
   // Dynamic Pricing Parameters from Admin Engine
   const basePrice = Number(customPricingConfig.oneTimeBasePrice) || 13.00;
@@ -62,6 +66,9 @@ const Pricing: React.FC = () => {
             ...prev,
             ...res.data.data.customPricingConfig
           }));
+        }
+        if (res.data.success && res.data.data.specialOfferings?.oneTime) {
+          setOneTimeOffering(res.data.data.specialOfferings.oneTime);
         }
       })
       .catch(err => console.error("Error prefetching pricing config:", err));
@@ -208,6 +215,7 @@ const Pricing: React.FC = () => {
        
        <PlansSection />
        
+       {oneTimeOffering.status !== 'hidden' && (
        <PageContainer className="pb-20">
           <div className="bg-white rounded-3xl p-8 md:p-12 border border-slate-100 shadow-xl max-w-4xl mx-auto text-center relative overflow-hidden">
              <div className="absolute top-0 right-0 w-32 h-32 bg-secondary/5 rounded-full blur-3xl pointer-events-none" />
@@ -216,7 +224,7 @@ const Pricing: React.FC = () => {
              <span className="bg-secondary/15 text-secondary text-xs font-black px-3.5 py-1.5 rounded-full uppercase tracking-wider mb-4 inline-block">
                 Single Order Option
              </span>
-             <h2 className="text-3xl font-extrabold text-slate-900 mb-4 tracking-tight">Looking for a One-Time Meal?</h2>
+             <h2 className="text-3xl font-extrabold text-slate-900 mb-4 tracking-tight">Looking for a {oneTimeOffering.name}?</h2>
              <p className="text-slate-500 mb-8 max-w-lg mx-auto font-medium text-sm md:text-base leading-relaxed">
                Want to try before you subscribe? Customize your meal dynamically: select your target day, choose your Roti count, select your Sabzi preferences, and add delicious extras.
              </p>
@@ -225,10 +233,11 @@ const Pricing: React.FC = () => {
                 onClick={openCustomizer}
                 className="px-10 py-4 bg-secondary text-white rounded-2xl font-bold hover:bg-blue-600 transition shadow-lg hover:shadow-xl hover:shadow-blue-500/10 active:scale-95 transform duration-200"
               >
-                Configure & Order One-Time Meal (${basePrice.toFixed(0)})
+                Configure &amp; Order {oneTimeOffering.name} (${basePrice.toFixed(0)})
               </button>
            </div>
         </PageContainer>
+       )}
 
         {/* Modern Clean Customizer Modal */}
         {isModalOpen && (

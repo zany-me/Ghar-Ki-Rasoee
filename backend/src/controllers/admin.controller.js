@@ -327,9 +327,9 @@ class AdminController {
           : null;
 
         let finalPreference = {};
-        let dayMenu = await MenuModel.getDayMenu(sub.plan, dayName);
+        let dayMenu = await MenuModel.getDayMenu(sub.planKey || sub.plan, dayName);
         if (!dayMenu) {
-          dayMenu = await MenuModel.getDayMenu(sub.plan, "monday");
+          dayMenu = await MenuModel.getDayMenu(sub.planKey || sub.plan, "monday");
         }
         if (dayMenu) {
           if (dayMenu.isSaturdaySpecial) {
@@ -340,7 +340,7 @@ class AdminController {
             if (dayMenu.sabziSet2) finalPreference.sabzi2 = dayMenu.sabziSet2[0];
             if (dayMenu.sabziOptions) {
               finalPreference.sabzi1 = dayMenu.sabziOptions[0];
-              if (dayMenu.sabziOptions.length > 1 && (sub.plan.toLowerCase() === "standard" || sub.plan.toLowerCase() === "premium")) {
+              if (dayMenu.sabziOptions.length > 1 && (Number(sub.planComponents?.sabji) > 1 || sub.plan.toLowerCase() === "standard" || sub.plan.toLowerCase() === "premium")) {
                 finalPreference.sabzi2 = dayMenu.sabziOptions[1];
               }
             }
@@ -355,27 +355,29 @@ class AdminController {
           finalPreference = { ...finalPreference, ...todayPreference };
         }
 
-        // Apply custom plan overrides if defined on the subscription
-        const customRoti = sub.customDetails?.roti ?? sub.planDetails?.roti ?? sub.selectedComponents?.roti ?? sub.planDetails?.selections?.roti ?? sub.customDetails?.selections?.roti ?? sub.planDetails?.selectedComponents?.roti ?? sub.customDetails?.selectedComponents?.roti;
+        // Apply custom plan overrides if defined on the subscription.
+        // Catalog plans bought after dynamic plans shipped carry a planComponents snapshot.
+        const fixed = sub.planComponents || null;
+        const customRoti = sub.customDetails?.roti ?? sub.planDetails?.roti ?? sub.selectedComponents?.roti ?? sub.planDetails?.selections?.roti ?? sub.customDetails?.selections?.roti ?? sub.planDetails?.selectedComponents?.roti ?? sub.customDetails?.selectedComponents?.roti ?? fixed?.roti;
         if (customRoti !== undefined && !isNaN(Number(customRoti))) {
           finalPreference.roti = `${customRoti} Roti`;
         }
 
-        const customRice = sub.customDetails?.rice ?? sub.planDetails?.rice ?? sub.selectedComponents?.rice ?? sub.planDetails?.selections?.rice ?? sub.customDetails?.selections?.rice;
+        const customRice = sub.customDetails?.rice ?? sub.planDetails?.rice ?? sub.selectedComponents?.rice ?? sub.planDetails?.selections?.rice ?? sub.customDetails?.selections?.rice ?? fixed?.rice;
         if (customRice !== undefined && Number(customRice) > 0) {
           finalPreference.rice = `${customRice} Rice`;
         } else if (customRice !== undefined && Number(customRice) === 0) {
           delete finalPreference.rice;
         }
 
-        const customDal = sub.customDetails?.dal ?? sub.planDetails?.dal ?? sub.selectedComponents?.dal ?? sub.planDetails?.selections?.dal ?? sub.customDetails?.selections?.dal;
+        const customDal = sub.customDetails?.dal ?? sub.planDetails?.dal ?? sub.selectedComponents?.dal ?? sub.planDetails?.selections?.dal ?? sub.customDetails?.selections?.dal ?? fixed?.dal;
         if (customDal !== undefined && Number(customDal) > 0) {
           finalPreference.dal = `${customDal} Dal`;
         } else if (customDal !== undefined && Number(customDal) === 0) {
           delete finalPreference.dal;
         }
 
-        const customSabji = sub.customDetails?.sabji ?? sub.customDetails?.sabziChoices ?? sub.planDetails?.sabji ?? sub.planDetails?.sabziChoices ?? sub.selectedComponents?.sabji ?? sub.planDetails?.selections?.sabji ?? sub.customDetails?.selections?.sabji ?? sub.planDetails?.selectedComponents?.sabji ?? sub.customDetails?.selectedComponents?.sabji;
+        const customSabji = sub.customDetails?.sabji ?? sub.customDetails?.sabziChoices ?? sub.planDetails?.sabji ?? sub.planDetails?.sabziChoices ?? sub.selectedComponents?.sabji ?? sub.planDetails?.selections?.sabji ?? sub.customDetails?.selections?.sabji ?? sub.planDetails?.selectedComponents?.sabji ?? sub.customDetails?.selectedComponents?.sabji ?? fixed?.sabji;
         if (customSabji !== undefined && Number(customSabji) === 0) {
           delete finalPreference.sabzi1;
           delete finalPreference.sabzi2;
@@ -395,8 +397,8 @@ class AdminController {
         }
 
         // Apply custom side option from subscription details
-        const customRaita = sub.customDetails?.raitaFrequency || sub.planDetails?.raitaFrequency;
-        const customSalad = sub.customDetails?.saladFrequency || sub.planDetails?.saladFrequency;
+        const customRaita = sub.customDetails?.raitaFrequency || sub.planDetails?.raitaFrequency || fixed?.raitaFrequency;
+        const customSalad = sub.customDetails?.saladFrequency || sub.planDetails?.saladFrequency || fixed?.saladFrequency;
         if (customRaita && customRaita !== 'none') {
           finalPreference.side_option = 'Raita';
         }
@@ -461,7 +463,7 @@ class AdminController {
           )
         );
         const planLower = (sub.plan || '').toLowerCase();
-        const isStandardTierPlan = planLower === 'basic' || planLower === 'standard' || planLower === 'premium';
+        const isStandardTierPlan = Boolean(sub.planKey) || planLower === 'basic' || planLower === 'standard' || planLower === 'premium';
         const isCustomPlan = !isStandardTierPlan && Boolean(
           planLower.includes("custom") ||
           planLower.includes("flexible") ||
@@ -1222,7 +1224,14 @@ class AdminController {
   static async updateMenuConfig(req, res) {
     try {
       const MenuModel = require("../models/menu.model");
-      const newConfig = req.body;
+      // Plans are owned by /admin/plans. Keep the stored catalog so a stale
+      // menu editor tab can never resurrect, delete or reprice a plan.
+      const current = await MenuModel.getMenuConfig(true);
+      const newConfig = {
+        ...req.body,
+        plans: current?.plans || req.body?.plans,
+        specialOfferings: current?.specialOfferings || req.body?.specialOfferings,
+      };
       
       let validatedConfig;
       try {

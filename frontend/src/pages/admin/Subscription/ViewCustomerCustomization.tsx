@@ -62,25 +62,26 @@ const ViewCustomerCustomization: React.FC = () => {
             const planName = subData.plan?.toLowerCase() || '';
             const details = subData.planDetails || {};
             const customObj = subData.customDetails || {};
-            const selections = details.selections || customObj.selections || (subData as any).selectedComponents || {};
+            const fixedComponents = (subData as any).planComponents || details.planComponents || customObj.planComponents || null;
+            const selections = details.selections || customObj.selections || (subData as any).selectedComponents || fixedComponents || {};
             
-            if (details.custom || details.isCustomPlan || customObj.isCustomPlan || planName.includes('custom') || planName.includes('scratch') || details.roti !== undefined || selections.roti !== undefined || customObj.roti !== undefined || (subData as any).selectedComponents?.roti !== undefined) {
+            if (fixedComponents || details.custom || details.isCustomPlan || customObj.isCustomPlan || planName.includes('custom') || planName.includes('scratch') || details.roti !== undefined || selections.roti !== undefined || customObj.roti !== undefined || (subData as any).selectedComponents?.roti !== undefined) {
                 setPlanType('custom');
-                const rawSabji = details.sabji ?? details.sabziChoices ?? selections.sabji ?? selections.sabziChoices ?? customObj.sabji ?? customObj.sabziChoices ?? (subData as any).selectedComponents?.sabji;
+                const rawSabji = details.sabji ?? details.sabziChoices ?? selections.sabji ?? selections.sabziChoices ?? customObj.sabji ?? customObj.sabziChoices ?? (subData as any).selectedComponents?.sabji ?? fixedComponents?.sabji;
                 const sabziCount = rawSabji !== undefined && !isNaN(Number(rawSabji)) ? Number(rawSabji) : 2;
 
-                const rawRoti = details.roti ?? selections.roti ?? customObj.roti ?? (subData as any).selectedComponents?.roti;
+                const rawRoti = details.roti ?? selections.roti ?? customObj.roti ?? (subData as any).selectedComponents?.roti ?? fixedComponents?.roti;
                 const rotiCount = rawRoti !== undefined && !isNaN(Number(rawRoti)) ? Number(rawRoti) : 6;
 
-                const rawRice = details.rice ?? selections.rice ?? customObj.rice ?? (subData as any).selectedComponents?.rice;
+                const rawRice = details.rice ?? selections.rice ?? customObj.rice ?? (subData as any).selectedComponents?.rice ?? fixedComponents?.rice;
                 const riceCount = rawRice !== undefined && !isNaN(Number(rawRice)) ? Number(rawRice) : 0;
 
-                const rawDal = details.dal ?? selections.dal ?? customObj.dal ?? (subData as any).selectedComponents?.dal;
+                const rawDal = details.dal ?? selections.dal ?? customObj.dal ?? (subData as any).selectedComponents?.dal ?? fixedComponents?.dal;
                 const dalCount = rawDal !== undefined && !isNaN(Number(rawDal)) ? Number(rawDal) : 0;
 
-                const raitaOpt = details.raitaOption || details.raitaFrequency || selections.raitaFrequency || 'none';
-                const saladOpt = details.saladOption || details.saladFrequency || selections.saladFrequency || 'none';
-                const dessertOpt = details.dessertOption || details.sweetDishFrequency || selections.sweetDishFrequency || 'none';
+                const raitaOpt = details.raitaOption || details.raitaFrequency || selections.raitaFrequency || fixedComponents?.raitaFrequency || 'none';
+                const saladOpt = details.saladOption || details.saladFrequency || selections.saladFrequency || fixedComponents?.saladFrequency || 'none';
+                const dessertOpt = details.dessertOption || details.sweetDishFrequency || selections.sweetDishFrequency || fixedComponents?.sweetDishFrequency || 'none';
 
                 setCustomSpecs({
                     roti: rotiCount,
@@ -90,7 +91,7 @@ const ViewCustomerCustomization: React.FC = () => {
                     raitaOption: raitaOpt,
                     saladOption: saladOpt,
                     dessertOption: dessertOpt,
-                    saturdaySpecial: Boolean(details.saturdaySpecial ?? selections.saturdaySpecial ?? customObj.saturdaySpecial)
+                    saturdaySpecial: Boolean(details.saturdaySpecial ?? selections.saturdaySpecial ?? customObj.saturdaySpecial ?? fixedComponents?.saturdaySpecial)
                 });
             } else {
                 setPlanType(planName.includes('basic') ? 'basic' : 

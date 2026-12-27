@@ -85,13 +85,19 @@ class SubscriptionController {
       }
 
       // Backend price verification for custom subscriptions
+      const planKeyInput = req.body.planKey || (typeof plan === "object" ? plan.key : null);
       const isCustomSubscription = customDetails?.isCustomPlan === true ||
         customDetails?.custom === true ||
-        planName.toLowerCase().includes("custom");
+        (!planKeyInput && MenuModel.isCustomPlanName(menuConfig, planName));
+      let resolvedPlanKey = null;
+      let resolvedPlanComponents = null;
+      let resolvedPlanName = planName;
       if (isCustomSubscription) {
         if (!customDetails) {
           return ResponseUtil.error(res, 400, "Custom details are required for custom plan");
         }
+        const customError = MenuModel.getCustomPlanAvailabilityError(menuConfig, customDetails);
+        if (customError) return ResponseUtil.error(res, 400, customError);
         try {
           pricingSnapshot = MenuModel.quoteCustomPlan(customDetails, menuConfig, city);
           basePrice = pricingSnapshot.customizedSubtotal;
@@ -106,13 +112,12 @@ class SubscriptionController {
           return ResponseUtil.error(res, 400, err.message);
         }
       } else {
-        // Standard plan verification
-        const planKey = planName.toLowerCase();
-        const planInfo = menuConfig.plans?.[planKey];
-        if (!planInfo) return ResponseUtil.error(res, 400, "Invalid subscription plan");
-        let expectedPrice = planInfo.price;
-        if (categoryConfig?.planPrices?.[planKey] !== undefined) {
-          expectedPrice = categoryConfig.planPrices[planKey];
+        // Fixed catalog plan: price, contents and schedule come from the server only.
+        const planKey = MenuModel.resolvePlanKey(menuConfig, planKeyInput || planName);
+        const planInfo = planKey ? menuConfig.plans?.[planKey] : null;
+        if (!planInfo || planInfo.kind === "builder") return ResponseUtil.error(res, 400, "Invalid subscription plan");
+        if (!MenuModel.isPurchasable(planInfo)) {
+          return ResponseUtil.error(res, 400, `${planInfo.name} is no longer available. Please choose another plan.`);
         }
         try {
           if (Array.isArray(customDetails?.deliveryDays)) {
@@ -121,15 +126,18 @@ class SubscriptionController {
               deliveryDays: customDetails.deliveryDays,
             }, menuConfig, city);
             basePrice = scheduleQuote.customizedSubtotal;
-            subscriptionDeliveryDays = PriceUtil.normalizeSubscriptionDeliveryDays(
-              scheduleQuote.deliveryDays ?? customDetails.deliveryDays,
-            );
+            subscriptionDeliveryDays = PriceUtil.normalizeSubscriptionDeliveryDays(scheduleQuote.deliveryDays ?? customDetails.deliveryDays);
           } else {
-            basePrice = expectedPrice;
+            basePrice = MenuModel.resolvePlanPrice(menuConfig, planKey, categoryKey);
+            subscriptionDeliveryDays = PriceUtil.normalizeSubscriptionDeliveryDays(planInfo.allowedDeliveryDays);
           }
         } catch (err) {
           return ResponseUtil.error(res, 400, err.message);
         }
+        resolvedPlanKey = planKey;
+        resolvedPlanComponents = planInfo.components || null;
+        resolvedPlanName = planInfo.name || planName;
+        storedCustomDetails = { planKey, ...(planInfo.components ? { planComponents: planInfo.components } : {}), deliveryDays: subscriptionDeliveryDays };
       }
 
       let discountAmount = 0;
@@ -199,10 +207,12 @@ class SubscriptionController {
 
       const isCustomPlanType = isCustomSubscription;
       const planData = {
-        plan: planName,
+        plan: resolvedPlanName,
+        planKey: resolvedPlanKey,
+        planComponents: resolvedPlanComponents,
         planDetails: {
           ...(storedCustomDetails ? { ...(isCustomPlanType ? { custom: true } : {}), ...storedCustomDetails } : {}),
-          name: planName,
+          name: resolvedPlanName,
           price: priceBreakdown.totalAmount,
         },
         duration: months * 30, // Convert months to days approx

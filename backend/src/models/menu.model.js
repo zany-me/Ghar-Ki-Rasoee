@@ -8,9 +8,11 @@ class MenuModel {
   static cache = null;
 
   static defaultPlanComponents = {
+    mini: { roti: 4, sabji: 1, dal: 0, rice: 0, raitaFrequency: "none", saladFrequency: "none", sweetDishFrequency: "none", saturdaySpecial: false },
     basic: { roti: 4, sabji: 1, dal: 0, rice: 0, raitaFrequency: "threePerWeek", saladFrequency: "none", sweetDishFrequency: "none", saturdaySpecial: false },
     standard: { roti: 8, sabji: 2, dal: 0, rice: 0, raitaFrequency: "threePerWeek", saladFrequency: "none", sweetDishFrequency: "none", saturdaySpecial: false },
     premium: { roti: 8, sabji: 2, dal: 0, rice: 0, raitaFrequency: "daily", saladFrequency: "none", sweetDishFrequency: "twicePerWeek", saturdaySpecial: true },
+    family: { roti: 16, sabji: 2, dal: 2, rice: 0, raitaFrequency: "none", saladFrequency: "none", sweetDishFrequency: "none", saturdaySpecial: false },
   };
 
   static defaultSubscriptionPricing = {
@@ -72,17 +74,140 @@ class MenuModel {
     };
   }
 
+  static DELIVERY_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  static MENU_TEMPLATES = ["basic", "standard", "premium"];
+  static PLAN_STATUSES = ["active", "hidden", "archived"];
+  static BUILDER_PLAN_KEY = "customizable";
+  static FREQUENCIES = {
+    raitaFrequency: ["none", "threePerWeek", "daily"],
+    saladFrequency: ["none", "threePerWeek", "daily"],
+    sweetDishFrequency: ["none", "twicePerWeek", "daily"],
+  };
+  static emptyComponents = { roti: 0, sabji: 0, dal: 0, rice: 0, raitaFrequency: "none", saladFrequency: "none", sweetDishFrequency: "none", saturdaySpecial: false };
+  static legacySortOrder = { mini: 10, basic: 20, standard: 30, premium: 40, family: 50, customizable: 900 };
+
+  /**
+   * Fill defaults so legacy (basic/standard/premium/customizable) and admin-created
+   * plans share one shape. Idempotent: running it twice yields the same result.
+   */
   static normalizePlans(plans = {}) {
-    const normalized = { ...plans };
-    for (const [key, components] of Object.entries(this.defaultPlanComponents)) {
-      if (normalized[key]) {
-        normalized[key] = {
-          ...normalized[key],
-          components: { ...components, ...(normalized[key].components || {}) },
-        };
-      }
+    const normalized = {};
+    for (const [key, raw] of Object.entries(plans || {})) {
+      if (!raw || typeof raw !== "object") continue;
+      const isBuilder = key === this.BUILDER_PLAN_KEY || raw.kind === "builder";
+      const days = Array.isArray(raw.allowedDeliveryDays)
+        ? this.DELIVERY_DAYS.filter((day) => raw.allowedDeliveryDays.map((d) => String(d).toLowerCase()).includes(day))
+        : [];
+      normalized[key] = {
+        ...raw,
+        key,
+        name: raw.name || key.charAt(0).toUpperCase() + key.slice(1),
+        kind: isBuilder ? "builder" : "fixed",
+        status: this.PLAN_STATUSES.includes(raw.status) ? raw.status : "active",
+        sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : (this.legacySortOrder[key] ?? 500),
+        ...(isBuilder ? {} : {
+          components: { ...this.emptyComponents, ...(this.defaultPlanComponents[key] || {}), ...(raw.components || {}) },
+          allowedDeliveryDays: days.length ? days : [...this.DELIVERY_DAYS],
+          menuTemplate: this.MENU_TEMPLATES.includes(raw.menuTemplate)
+            ? raw.menuTemplate
+            : (this.MENU_TEMPLATES.includes(key) ? key : "standard"),
+          allowCustomize: raw.allowCustomize !== false,
+        }),
+      };
     }
     return normalized;
+  }
+
+  static normalizeSpecialOfferings(raw = {}) {
+    const defaults = {
+      scratch: { name: "Build from Scratch (Roti Only)", status: "active" },
+      oneTime: { name: "One-Time Meal", status: "active" },
+    };
+    return Object.fromEntries(Object.entries(defaults).map(([key, value]) => {
+      const entry = { ...value, ...(raw?.[key] || {}) };
+      if (!["active", "hidden"].includes(entry.status)) entry.status = "active";
+      return [key, entry];
+    }));
+  }
+
+  /**
+   * Price of a fixed plan (or the builder base) for a city zone.
+   * Order: per-plan zone price -> legacy zone planPrices -> plan default price.
+   */
+  static resolvePlanPrice(config, planKey, categoryKey = null) {
+    const plan = config?.plans?.[planKey];
+    if (!plan) return undefined;
+    const legacyField = planKey === this.BUILDER_PLAN_KEY ? "customizableBase" : planKey;
+    const candidates = categoryKey
+      ? [plan.prices?.[categoryKey], config?.cityCategories?.[categoryKey]?.planPrices?.[legacyField], plan.price]
+      : [plan.price];
+    const found = candidates.find((value) => value !== undefined && value !== null && value !== "" && Number.isFinite(Number(value)));
+    return found === undefined ? undefined : Number(found);
+  }
+
+  /** Resolve a plan reference (key, display name, "Customized Basic Plan") to a plan key. */
+  static resolvePlanKey(config, planRef) {
+    if (!planRef) return null;
+    const plans = config?.plans || {};
+    const ref = String(planRef).trim().toLowerCase();
+    if (plans[ref]) return ref;
+    const entries = Object.entries(plans);
+    const byName = (name) => entries.find(([, plan]) => String(plan?.name || "").trim().toLowerCase() === name)?.[0] || null;
+    const stripped = ref.replace(/^customized\s+/, "").replace(/\s+plan$/, "").trim();
+    return byName(ref) || (plans[stripped] ? stripped : null) || byName(stripped);
+  }
+
+  /** Which weekly menu (basic/standard/premium) supplies dish names for a plan reference. */
+  static resolveMenuTemplate(config, planRef) {
+    const ref = String(planRef || "").toLowerCase();
+    if (config?.weeklyMenus?.[ref]) return ref;
+    const key = this.resolvePlanKey(config, planRef);
+    if (key && config?.weeklyMenus?.[key]) return key;
+    const template = key ? config?.plans?.[key]?.menuTemplate : null;
+    return template && config?.weeklyMenus?.[template] ? template : null;
+  }
+
+  static isPurchasable(plan) {
+    return Boolean(plan) && (plan.status ?? "active") === "active";
+  }
+
+  /** Build Your Own must be visible, and a fixed base plan must allow customizing. */
+  static getCustomPlanAvailabilityError(config, customDetails) {
+    const builder = config?.plans?.[this.BUILDER_PLAN_KEY];
+    if (builder && !this.isPurchasable(builder)) return "Custom plans are not available right now";
+    const base = config?.plans?.[String(customDetails?.basePlan || "").toLowerCase()];
+    if (base && base.kind !== "builder" && base.allowCustomize === false) return `${base.name} cannot be customized`;
+    return null;
+  }
+
+  /**
+   * Legacy clients mark custom plans only by a name containing "custom".
+   * An admin plan whose own key/name contains "custom" must not be mistaken for one.
+   */
+  static isCustomPlanName(config, planName) {
+    const ref = String(planName || "").trim().toLowerCase();
+    if (!ref.includes("custom")) return false;
+    const exact = Object.entries(config?.plans || {}).find(([key, plan]) =>
+      key === ref || String(plan?.name || "").trim().toLowerCase() === ref);
+    return !exact || exact[1]?.kind === "builder" || exact[0] === this.BUILDER_PLAN_KEY;
+  }
+
+  /** Customer-facing bullet list generated from plan contents. */
+  static describePlanFeatures(plan) {
+    const c = plan?.components || {};
+    const freq = { threePerWeek: "3 times a week", twicePerWeek: "2 times a week", daily: "daily" };
+    const features = [];
+    if (c.roti > 0) features.push(`${c.roti} Tawa Roti`);
+    if (c.sabji > 0) features.push(`${c.sabji} Sabzi (Choose from daily options)`);
+    if (c.dal > 0) features.push(`${c.dal} Dal`);
+    if (c.rice > 0) features.push(`${c.rice} Rice`);
+    if (c.raitaFrequency && c.raitaFrequency !== "none") features.push(`Raita ${freq[c.raitaFrequency]}`);
+    if (c.saladFrequency && c.saladFrequency !== "none") features.push(`Salad ${freq[c.saladFrequency]}`);
+    if (c.sweetDishFrequency && c.sweetDishFrequency !== "none") features.push(`Sweet dish ${freq[c.sweetDishFrequency]}`);
+    if (c.saturdaySpecial) features.push("Saturday Special Food");
+    const days = plan?.allowedDeliveryDays || this.DELIVERY_DAYS;
+    features.push(days.length === 6 ? "6 Days delivery (Mon - Sat)" : `${days.length} Days delivery (${days.map((d) => d.slice(0, 3).replace(/^./, (s) => s.toUpperCase())).join(", ")})`);
+    return features;
   }
 
   static normalizeMenuConfig(data) {
@@ -107,6 +232,7 @@ class MenuModel {
     return {
       ...data,
       plans: this.normalizePlans(data?.plans || {}),
+      specialOfferings: this.normalizeSpecialOfferings(data?.specialOfferings),
       customPricingConfig: this.normalizePricingConfig(data?.customPricingConfig || {}),
       deliveryFeeSettings: normalizeDeliveryFeeSettings(data?.deliveryFeeSettings),
       cityCategories,
@@ -564,7 +690,8 @@ class MenuModel {
    */
   static async getWeeklyMenu(planType) {
     const config = await this.getMenuConfig();
-    return config.weeklyMenus[planType.toLowerCase()] || null;
+    const template = this.resolveMenuTemplate(config, planType);
+    return template ? config.weeklyMenus[template] : null;
   }
 
   /**
@@ -572,7 +699,8 @@ class MenuModel {
    */
   static async getDayMenu(planType, day) {
     const config = await this.getMenuConfig();
-    const weeklyMenu = config.weeklyMenus[planType.toLowerCase()];
+    const template = this.resolveMenuTemplate(config, planType);
+    const weeklyMenu = template ? config.weeklyMenus[template] : null;
     if (!weeklyMenu) return null;
     return weeklyMenu[day.toLowerCase()] || null;
   }
@@ -610,8 +738,15 @@ class MenuModel {
     if (basePlan === "customizable" || basePlan === "custom" || basePlan === "build_from_scratch") {
       basePlan = "scratch";
     }
-    if (!["scratch", "basic", "standard", "premium"].includes(basePlan)) {
+    const basePlanConfig = basePlan === "scratch" ? null : normalizedConfig.plans?.[basePlan];
+    if (basePlan !== "scratch" && (!basePlanConfig || basePlanConfig.kind !== "fixed")) {
       throw new Error(`Invalid base plan: ${customDetails.basePlan}`);
+    }
+    if (basePlanConfig && !this.isPurchasable(basePlanConfig)) {
+      throw new Error(`${basePlanConfig.name} is not available right now`);
+    }
+    if (basePlan === "scratch" && normalizedConfig.specialOfferings?.scratch?.status === "hidden") {
+      throw new Error("Build from Scratch is not available right now");
     }
     const frequency = (value, type) => {
       if (value === undefined || value === null || value === "") return undefined;
@@ -623,8 +758,8 @@ class MenuModel {
       throw new Error(`Invalid ${type} frequency`);
     };
     const baseComponents = basePlan === "scratch"
-      ? { roti: 0, sabji: 0, dal: 0, rice: 0, raitaFrequency: "none", saladFrequency: "none", sweetDishFrequency: "none", saturdaySpecial: false }
-      : normalizedConfig.plans?.[basePlan]?.components;
+      ? { ...this.emptyComponents }
+      : basePlanConfig.components;
     if (!baseComponents) throw new Error(`Plan components are not configured for ${basePlan}`);
     const selectionsInput = customDetails.selections && typeof customDetails.selections === "object"
       ? customDetails.selections : customDetails;
@@ -697,7 +832,7 @@ class MenuModel {
         ? rules.scratchBasePrice
         : (categoryPrices?.customizableBase ?? rules.basePrice);
     } else {
-      rawBasePrice = categoryPrices?.[basePlan] ?? normalizedConfig.plans?.[basePlan]?.price;
+      rawBasePrice = this.resolvePlanPrice(normalizedConfig, basePlan, categoryKey);
     }
     const baseCents = toCents(rawBasePrice, "Base package");
     const removalCents = removals.reduce((sum, line) => sum + Math.round(line.total * 100), 0);
@@ -709,13 +844,17 @@ class MenuModel {
       throw new Error("Please select at least one meal item to build your plan");
     }
 
+    const scheduleDays = basePlanConfig ? basePlanConfig.allowedDeliveryDays : this.DELIVERY_DAYS;
     let days = customDetails.deliveryDays;
-    if (days === undefined || days === null) days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    if (days === undefined || days === null) days = [...scheduleDays];
     if (!Array.isArray(days)) throw new Error("deliveryDays must be an array");
-    const allowedDays = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]);
+    const allowedDays = new Set(this.DELIVERY_DAYS);
     const uniqueDays = [...new Set(days.map(day => String(day).toLowerCase()))];
     if (!uniqueDays.length || uniqueDays.some(day => !allowedDays.has(day))) throw new Error("deliveryDays contains an invalid day");
-    const customizedCents = Math.round(fullCents * uniqueDays.length / 6);
+    const notOffered = uniqueDays.filter(day => !scheduleDays.includes(day));
+    if (notOffered.length) throw new Error(`${basePlanConfig?.name || "This plan"} does not deliver on ${notOffered.join(", ")}`);
+    // The plan price covers its full schedule; fewer selected days are prorated against it.
+    const customizedCents = Math.round(fullCents * uniqueDays.length / scheduleDays.length);
     return {
       pricingVersion: 2,
       currency: "CAD",
@@ -727,7 +866,7 @@ class MenuModel {
       removalTotal: removalCents / 100,
       additionTotal: additionCents / 100,
       fullScheduleSubtotal: fullCents / 100,
-      deliveryDayFactor: uniqueDays.length / 6,
+      deliveryDayFactor: uniqueDays.length / scheduleDays.length,
       customizedSubtotal: customizedCents / 100,
       selectedComponents: selected,
       deliveryDays: uniqueDays,
@@ -739,16 +878,57 @@ class MenuModel {
     return this.quoteCustomPlan(customDetails, config, city).customizedSubtotal;
   }
 
+  /** Validate one normalized plan. Throws a user-readable Error. */
+  static validatePlan(plan) {
+    const label = plan?.name || plan?.key || "plan";
+    if (!plan || typeof plan !== "object") throw new Error("Invalid plan");
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(String(plan.key || ""))) {
+      throw new Error(`Invalid plan key "${plan.key}": use lowercase letters, numbers and dashes`);
+    }
+    if (typeof plan.name !== "string" || !plan.name.trim() || plan.name.length > 60) {
+      throw new Error(`Plan name is required (max 60 characters)`);
+    }
+    if (!this.PLAN_STATUSES.includes(plan.status)) throw new Error(`Invalid status for ${label}`);
+    const checkPrice = (value, path) => {
+      if (value === undefined || value === null || value === "") return;
+      if (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100000) {
+        throw new Error(`Invalid ${path} for ${label}`);
+      }
+    };
+    checkPrice(plan.price, "price");
+    for (const [zone, value] of Object.entries(plan.prices || {})) checkPrice(value, `${zone} price`);
+    if (plan.kind === "builder") return plan;
+
+    if (!Number.isFinite(Number(plan.price)) || Number(plan.price) <= 0) {
+      throw new Error(`Default price for ${label} must be greater than 0`);
+    }
+    const components = plan.components || {};
+    for (const field of ["roti", "sabji", "dal", "rice"]) {
+      const value = Number(components[field]);
+      if (!Number.isInteger(value) || value < 0 || value > 50) throw new Error(`Invalid ${label} ${field} component`);
+    }
+    for (const [field, allowed] of Object.entries(this.FREQUENCIES)) {
+      if (!allowed.includes(components[field])) throw new Error(`Invalid ${label} ${field}`);
+    }
+    if (typeof components.saturdaySpecial !== "boolean") throw new Error(`Invalid ${label} saturdaySpecial`);
+    if (Number(components.roti) + Number(components.sabji) + Number(components.dal) + Number(components.rice) === 0) {
+      throw new Error(`${label} must include at least one item`);
+    }
+    if (!Array.isArray(plan.allowedDeliveryDays) || !plan.allowedDeliveryDays.length
+      || plan.allowedDeliveryDays.some((day) => !this.DELIVERY_DAYS.includes(day))) {
+      throw new Error(`${label} needs at least one delivery day (Monday to Saturday)`);
+    }
+    if (!this.MENU_TEMPLATES.includes(plan.menuTemplate)) throw new Error(`Invalid menu template for ${label}`);
+    if (plan.features !== undefined && (!Array.isArray(plan.features) || plan.features.some((f) => typeof f !== "string"))) {
+      throw new Error(`Features for ${label} must be a list of text`);
+    }
+    return plan;
+  }
+
   static validateMenuConfig(config) {
     if (!config || !config.plans || !config.weeklyMenus) throw new Error("Invalid menu configuration data");
     const normalized = this.normalizeMenuConfig(config);
-    for (const planKey of ["basic", "standard", "premium"]) {
-      if (!normalized.plans[planKey]) throw new Error(`Missing ${planKey} plan`);
-      const components = normalized.plans[planKey].components;
-      for (const field of ["roti", "sabji", "dal", "rice"]) {
-        if (!Number.isInteger(Number(components[field])) || Number(components[field]) < 0 || Number(components[field]) > 50) throw new Error(`Invalid ${planKey} ${field} component`);
-      }
-    }
+    for (const plan of Object.values(normalized.plans)) this.validatePlan(plan);
     const inspectRates = (node, path) => {
       for (const [key, value] of Object.entries(node || {})) {
         if (value && typeof value === "object") inspectRates(value, `${path}.${key}`);

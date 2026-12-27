@@ -1,44 +1,85 @@
 {
   "plans": {
-    "basic": {
-      "name": "Basic",
+    "mini": {
+      "name": "Mini Pack",
       "price": 150,
       "roti": 4,
       "sabziChoices": 1,
-      "raitaDays": ["monday", "wednesday", "friday"],
+      "menuTemplate": "basic",
+      "sortOrder": 10,
+      "components": { "roti": 4, "sabji": 1, "dal": 0, "rice": 0, "raitaFrequency": "none", "saladFrequency": "none", "sweetDishFrequency": "none", "saturdaySpecial": false },
       "features": [
         "4 Tawa Roti",
         "1 Sabzi (Choose from daily options)",
-        "Raita or Salad 3 times a week",
-        "6 Days delivery"
+        "No Sabzi Repeated for 20 Days",
+        "6 Days delivery (Mon - Sat, Sunday Off)"
+      ]
+    },
+    "basic": {
+      "name": "Basic Pack",
+      "price": 190,
+      "roti": 6,
+      "sabziChoices": 2,
+      "menuTemplate": "standard",
+      "sortOrder": 20,
+      "components": { "roti": 6, "sabji": 2, "dal": 0, "rice": 0, "raitaFrequency": "none", "saladFrequency": "none", "sweetDishFrequency": "none", "saturdaySpecial": false },
+      "features": [
+        "6 Tawa Roti",
+        "2 Sabzi (Choose from daily options)",
+        "No Sabzi Repeated for 20 Days",
+        "6 Days delivery (Mon - Sat, Sunday Off)"
       ]
     },
     "standard": {
-      "name": "Standard",
-      "price": 190,
+      "name": "Standard Pack",
+      "price": 200,
       "roti": 8,
       "sabziChoices": 2,
-      "raitaDays": ["monday", "wednesday", "friday"],
+      "menuTemplate": "standard",
+      "sortOrder": 30,
+      "badge": "Recommended",
+      "components": { "roti": 8, "sabji": 2, "dal": 0, "rice": 0, "raitaFrequency": "none", "saladFrequency": "none", "sweetDishFrequency": "none", "saturdaySpecial": false },
       "features": [
         "8 Tawa Roti",
         "2 Sabzi (Choose from daily options)",
-        "Raita or Salad 3 times a week",
-        "6 Days delivery"
+        "No Sabzi Repeated for 20 Days",
+        "6 Days delivery (Mon - Sat, Sunday Off)"
       ]
     },
     "premium": {
-      "name": "Premium",
-      "price": 220,
+      "name": "Premium Pack",
+      "price": 240,
       "roti": 8,
       "sabziChoices": 2,
       "raitaDays": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"],
+      "menuTemplate": "premium",
+      "sortOrder": 40,
+      "badge": "Most Popular",
+      "components": { "roti": 8, "sabji": 2, "dal": 0, "rice": 0, "raitaFrequency": "daily", "saladFrequency": "none", "sweetDishFrequency": "twicePerWeek", "saturdaySpecial": true },
       "features": [
         "8 Tawa Roti",
         "2 Sabzi (Choose from daily options)",
-        "Daily Raita or Salad",
-        "Wednesday Dessert",
-        "Saturday Special Food + Dessert",
-        "6 Days delivery"
+        "Daily Raita",
+        "Saturday Special (Pav Bhaji, Pasta, Noodles, Chole Puri, Aloo Paratha)",
+        "Sweet Dish Included",
+        "6 Days delivery (Mon - Sat, Sunday Off)"
+      ]
+    },
+    "family": {
+      "name": "Family Pack",
+      "price": 360,
+      "roti": 16,
+      "sabziChoices": 2,
+      "menuTemplate": "standard",
+      "sortOrder": 50,
+      "badge": "Best for Families",
+      "components": { "roti": 16, "sabji": 2, "dal": 2, "rice": 0, "raitaFrequency": "none", "saladFrequency": "none", "sweetDishFrequency": "none", "saturdaySpecial": false },
+      "features": [
+        "16 Tawa Roti",
+        "2 Dal + 2 Sabzi (Choose from daily options)",
+        "No Sabzi Repeated for 20 Days",
+        "Rice on Demand",
+        "6 Days delivery (Mon - Sat, Sunday Off)"
       ]
     }
   },

@@ -37,6 +37,7 @@ class StripeService {
     type,
     amount,
     planName,
+    planKey = null,
     deliveryAddress,
     city,
     deliveryDate,
@@ -86,6 +87,7 @@ class StripeService {
           userId,
           type, // 'subscription' or 'one-time'
           planName: planName || "",
+          planKey: planKey || "",
           deliveryAddress,
           city: city || "",
           deliveryDate: deliveryDate || "",

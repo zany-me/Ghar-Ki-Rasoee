@@ -62,6 +62,17 @@ jest.mock("../src/config/firebase.config", () => ({
 
 // Mock other models required inline
 jest.mock("../src/models/menu.model", () => ({
+  ...(() => {
+    const actual = jest.requireActual("../src/models/menu.model");
+    return {
+      BUILDER_PLAN_KEY: actual.BUILDER_PLAN_KEY,
+      resolvePlanKey: actual.resolvePlanKey.bind(actual),
+      resolvePlanPrice: actual.resolvePlanPrice.bind(actual),
+      isPurchasable: actual.isPurchasable.bind(actual),
+      isCustomPlanName: actual.isCustomPlanName.bind(actual),
+      getCustomPlanAvailabilityError: actual.getCustomPlanAvailabilityError.bind(actual),
+    };
+  })(),
   getMenuConfig: jest.fn(),
   calculateCustomPrice: jest.fn(),
   quoteCustomPlan: jest.fn(),

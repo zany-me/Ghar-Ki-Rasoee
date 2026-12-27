@@ -42,6 +42,10 @@ class SubscriptionModel {
       subscriptionId,
       userId: uid,
       plan: planData.plan || "Custom Plan",
+      // Snapshot of the catalog plan at purchase time: later admin edits or
+      // deletes never change what this customer receives.
+      planKey: planData.planKey || null,
+      planComponents: planData.planComponents || null,
       planDetails: planData.planDetails || {},
       customDetails: planData.customDetails || (planData.planDetails?.isCustomPlan || planData.planDetails?.custom ? planData.planDetails : null),
       status: isCOD ? "Pending" : "Active",

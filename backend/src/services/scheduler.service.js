@@ -104,9 +104,9 @@ class SchedulerService {
         let todayPreference = customization?.preferences ? customization.preferences[dayName] : null;
 
         let finalPreference = {};
-        let dayMenu = await MenuModel.getDayMenu(sub.plan, dayName);
+        let dayMenu = await MenuModel.getDayMenu(sub.planKey || sub.plan, dayName);
         if (!dayMenu) {
-          dayMenu = await MenuModel.getDayMenu(sub.plan, "monday");
+          dayMenu = await MenuModel.getDayMenu(sub.planKey || sub.plan, "monday");
         }
         if (dayMenu) {
           if (dayMenu.isSaturdaySpecial) {
@@ -117,7 +117,7 @@ class SchedulerService {
             if (dayMenu.sabziSet2) finalPreference.sabzi2 = dayMenu.sabziSet2[0];
             if (dayMenu.sabziOptions) {
               finalPreference.sabzi1 = dayMenu.sabziOptions[0];
-              if (dayMenu.sabziOptions.length > 1 && (sub.plan.toLowerCase() === "standard" || sub.plan.toLowerCase() === "premium")) {
+              if (dayMenu.sabziOptions.length > 1 && (Number(sub.planComponents?.sabji) > 1 || sub.plan.toLowerCase() === "standard" || sub.plan.toLowerCase() === "premium")) {
                 finalPreference.sabzi2 = dayMenu.sabziOptions[1];
               }
             }
@@ -132,27 +132,28 @@ class SchedulerService {
           finalPreference = { ...finalPreference, ...todayPreference };
         }
 
-        // Apply custom plan overrides if defined on the subscription
-        const customRoti = sub.customDetails?.roti ?? sub.planDetails?.roti ?? sub.selectedComponents?.roti ?? sub.planDetails?.selections?.roti ?? sub.customDetails?.selections?.roti ?? sub.planDetails?.selectedComponents?.roti ?? sub.customDetails?.selectedComponents?.roti;
+        // Apply custom plan or catalog planComponents snapshot overrides
+        const fixed = sub.planComponents || null;
+        const customRoti = sub.customDetails?.roti ?? sub.planDetails?.roti ?? sub.selectedComponents?.roti ?? sub.planDetails?.selections?.roti ?? sub.customDetails?.selections?.roti ?? sub.planDetails?.selectedComponents?.roti ?? sub.customDetails?.selectedComponents?.roti ?? fixed?.roti;
         if (customRoti !== undefined && !isNaN(Number(customRoti))) {
           finalPreference.roti = `${customRoti} Roti`;
         }
 
-        const customRice = sub.customDetails?.rice ?? sub.planDetails?.rice ?? sub.selectedComponents?.rice ?? sub.planDetails?.selections?.rice ?? sub.customDetails?.selections?.rice;
+        const customRice = sub.customDetails?.rice ?? sub.planDetails?.rice ?? sub.selectedComponents?.rice ?? sub.planDetails?.selections?.rice ?? sub.customDetails?.selections?.rice ?? fixed?.rice;
         if (customRice !== undefined && Number(customRice) > 0) {
           finalPreference.rice = `${customRice} Rice`;
         } else if (customRice !== undefined && Number(customRice) === 0) {
           delete finalPreference.rice;
         }
 
-        const customDal = sub.customDetails?.dal ?? sub.planDetails?.dal ?? sub.selectedComponents?.dal ?? sub.planDetails?.selections?.dal ?? sub.customDetails?.selections?.dal;
+        const customDal = sub.customDetails?.dal ?? sub.planDetails?.dal ?? sub.selectedComponents?.dal ?? sub.planDetails?.selections?.dal ?? sub.customDetails?.selections?.dal ?? fixed?.dal;
         if (customDal !== undefined && Number(customDal) > 0) {
           finalPreference.dal = `${customDal} Dal`;
         } else if (customDal !== undefined && Number(customDal) === 0) {
           delete finalPreference.dal;
         }
 
-        const customSabji = sub.customDetails?.sabji ?? sub.customDetails?.sabziChoices ?? sub.planDetails?.sabji ?? sub.planDetails?.sabziChoices ?? sub.selectedComponents?.sabji ?? sub.planDetails?.selections?.sabji ?? sub.customDetails?.selections?.sabji ?? sub.planDetails?.selectedComponents?.sabji ?? sub.customDetails?.selectedComponents?.sabji;
+        const customSabji = sub.customDetails?.sabji ?? sub.customDetails?.sabziChoices ?? sub.planDetails?.sabji ?? sub.planDetails?.sabziChoices ?? sub.selectedComponents?.sabji ?? sub.planDetails?.selections?.sabji ?? sub.customDetails?.selections?.sabji ?? sub.planDetails?.selectedComponents?.sabji ?? sub.customDetails?.selectedComponents?.sabji ?? fixed?.sabji;
         if (customSabji !== undefined && Number(customSabji) === 0) {
           delete finalPreference.sabzi1;
           delete finalPreference.sabzi2;
@@ -171,17 +172,17 @@ class SchedulerService {
           delete finalPreference.sideOption;
         }
 
-        // Apply custom side option from subscription details
-        const customRaita = sub.customDetails?.raitaFrequency ?? sub.planDetails?.raitaFrequency ?? sub.selectedComponents?.raitaFrequency ?? sub.planDetails?.selections?.raitaFrequency ?? sub.customDetails?.selections?.raitaFrequency ?? sub.customDetails?.raitaOption ?? sub.planDetails?.raitaOption;
-        const customSalad = sub.customDetails?.saladFrequency ?? sub.planDetails?.saladFrequency ?? sub.selectedComponents?.saladFrequency ?? sub.planDetails?.selections?.saladFrequency ?? sub.customDetails?.selections?.saladFrequency ?? sub.customDetails?.saladOption ?? sub.planDetails?.saladOption;
+        // Apply custom side option from subscription details or planComponents snapshot
+        const customRaita = sub.customDetails?.raitaFrequency ?? sub.planDetails?.raitaFrequency ?? sub.selectedComponents?.raitaFrequency ?? sub.planDetails?.selections?.raitaFrequency ?? sub.customDetails?.selections?.raitaFrequency ?? sub.customDetails?.raitaOption ?? sub.planDetails?.raitaOption ?? fixed?.raitaFrequency;
+        const customSalad = sub.customDetails?.saladFrequency ?? sub.planDetails?.saladFrequency ?? sub.selectedComponents?.saladFrequency ?? sub.planDetails?.selections?.saladFrequency ?? sub.customDetails?.selections?.saladFrequency ?? sub.customDetails?.saladOption ?? sub.planDetails?.saladOption ?? fixed?.saladFrequency;
 
-        const isCustomSidePlan = Boolean(
+        const isExplicitSidePlan = Boolean(
           sub.customDetails?.isCustomPlan || sub.planDetails?.isCustomPlan || sub.planDetails?.custom ||
           (sub.plan && (sub.plan.toLowerCase().includes("custom") || sub.plan.toLowerCase().includes("scratch"))) ||
           customRaita !== undefined || customSalad !== undefined
         );
 
-        if (isCustomSidePlan) {
+        if (isExplicitSidePlan) {
           const isThreeDay = ["monday", "wednesday", "friday"].includes(dayName.toLowerCase());
           const hasRaita = customRaita === "daily" || (["threePerWeek", "3days"].includes(customRaita) && isThreeDay);
           const hasSalad = customSalad === "daily" || (["threePerWeek", "3days"].includes(customSalad) && isThreeDay);
@@ -192,6 +193,18 @@ class SchedulerService {
             finalPreference.side_option = "Raita";
           } else if (hasSalad) {
             finalPreference.side_option = "Salad";
+          } else {
+            delete finalPreference.side_option;
+          }
+        } else {
+          const planLowerClean = (sub.plan || '').toLowerCase();
+          const hasLegacySideOption = planLowerClean.includes('premium') ||
+                                      planLowerClean.includes('standard') ||
+                                      planLowerClean.includes('basic');
+          if (hasLegacySideOption) {
+            if (!finalPreference.side_option || finalPreference.side_option === 'Raita or Salad') {
+              finalPreference.side_option = 'Raita';
+            }
           } else {
             delete finalPreference.side_option;
           }
@@ -207,20 +220,6 @@ class SchedulerService {
         // If nothing was resolved, fallback to a default label
         if (Object.keys(finalPreference).length === 0) {
           finalPreference = { meal: `Default ${sub.plan} Menu` };
-        }
-
-        // Apply robust Side Option logic: show 'Raita' by default, or 'Salad' if explicitly selected
-        const planLowerClean = (sub.plan || '').toLowerCase();
-        const hasSideOption = planLowerClean.includes('premium') || 
-                              planLowerClean.includes('standard') || 
-                              planLowerClean.includes('basic');
-
-        if (hasSideOption) {
-          if (!finalPreference.side_option || finalPreference.side_option === 'Raita or Salad' || finalPreference.side_option !== 'Salad') {
-            finalPreference.side_option = 'Raita';
-          }
-        } else {
-          delete finalPreference.side_option;
         }
 
         // Create the Daily Order

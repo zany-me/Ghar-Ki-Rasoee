@@ -153,33 +153,37 @@ const CustomizeSubscription: React.FC = () => {
         let specs: CustomSpecs | null = null;
 
         const customObj = sub.customDetails || {};
-        const selections = details.selections || customObj.selections || (sub as any).selectedComponents || {};
+        const fixedComponents = sub.planComponents || details.planComponents || customObj.planComponents || null;
+        const selections = details.selections || customObj.selections || (sub as any).selectedComponents || fixedComponents || {};
 
-        if (details.custom || details.isCustomPlan || customObj.isCustomPlan || plan.includes('custom') || plan.includes('scratch') || details.roti !== undefined || selections.roti !== undefined || customObj.roti !== undefined || (sub as any).selectedComponents?.roti !== undefined) {
+        if (fixedComponents || details.custom || details.isCustomPlan || customObj.isCustomPlan || plan.includes('custom') || plan.includes('scratch') || details.roti !== undefined || selections.roti !== undefined || customObj.roti !== undefined || (sub as any).selectedComponents?.roti !== undefined) {
           currentPlanType = 'custom';
-          const rawSabji = details.sabji ?? details.sabziChoices ?? selections.sabji ?? selections.sabziChoices ?? customObj.sabji ?? customObj.sabziChoices ?? (sub as any).selectedComponents?.sabji;
+          const rawSabji = details.sabji ?? details.sabziChoices ?? selections.sabji ?? selections.sabziChoices ?? customObj.sabji ?? customObj.sabziChoices ?? (sub as any).selectedComponents?.sabji ?? fixedComponents?.sabji;
           const sabziCount = rawSabji !== undefined && !isNaN(Number(rawSabji)) ? Number(rawSabji) : 2;
 
-          const rawRoti = details.roti ?? selections.roti ?? customObj.roti ?? (sub as any).selectedComponents?.roti;
+          const rawRoti = details.roti ?? selections.roti ?? customObj.roti ?? (sub as any).selectedComponents?.roti ?? fixedComponents?.roti;
           const rotiCount = rawRoti !== undefined && !isNaN(Number(rawRoti)) ? Number(rawRoti) : 6;
 
-          const rawRice = details.rice ?? selections.rice ?? customObj.rice ?? (sub as any).selectedComponents?.rice;
+          const rawRice = details.rice ?? selections.rice ?? customObj.rice ?? (sub as any).selectedComponents?.rice ?? fixedComponents?.rice;
           const riceCount = rawRice !== undefined && !isNaN(Number(rawRice)) ? Number(rawRice) : 0;
 
-          const rawDal = details.dal ?? selections.dal ?? customObj.dal ?? (sub as any).selectedComponents?.dal;
+          const rawDal = details.dal ?? selections.dal ?? customObj.dal ?? (sub as any).selectedComponents?.dal ?? fixedComponents?.dal;
           const dalCount = rawDal !== undefined && !isNaN(Number(rawDal)) ? Number(rawDal) : 0;
 
+          const raitaFreq = details.raitaFrequency ?? selections.raitaFrequency ?? fixedComponents?.raitaFrequency;
           const raitaOpt = (details.raitaOption as 'none' | '3days' | 'daily') || 
-            (details.raitaFrequency === 'daily' || selections.raitaFrequency === 'daily' ? 'daily' : 
-             details.raitaFrequency === 'threePerWeek' || selections.raitaFrequency === 'threePerWeek' ? '3days' : 'none');
+            (raitaFreq === 'daily' ? 'daily' : 
+             raitaFreq === 'threePerWeek' ? '3days' : 'none');
 
+          const saladFreq = details.saladFrequency ?? selections.saladFrequency ?? fixedComponents?.saladFrequency;
           const saladOpt = (details.saladOption as 'none' | '3days' | 'daily') || 
-            (details.saladFrequency === 'daily' || selections.saladFrequency === 'daily' ? 'daily' : 
-             details.saladFrequency === 'threePerWeek' || selections.saladFrequency === 'threePerWeek' ? '3days' : 'none');
+            (saladFreq === 'daily' ? 'daily' : 
+             saladFreq === 'threePerWeek' ? '3days' : 'none');
              
+          const sweetFreq = details.sweetDishFrequency ?? selections.sweetDishFrequency ?? fixedComponents?.sweetDishFrequency;
           const dessertOpt = (details.dessertOption as 'none' | 'weekly' | 'daily') || 
-            (details.sweetDishFrequency === 'twicePerWeek' || selections.sweetDishFrequency === 'twicePerWeek' ? 'weekly' : 
-             details.sweetDishFrequency === 'daily' || selections.sweetDishFrequency === 'daily' ? 'daily' : 'none');
+            (sweetFreq === 'twicePerWeek' ? 'weekly' : 
+             sweetFreq === 'daily' ? 'daily' : 'none');
 
           specs = {
             roti: rotiCount,
@@ -189,7 +193,7 @@ const CustomizeSubscription: React.FC = () => {
             raitaOption: raitaOpt,
             saladOption: saladOpt,
             dessertOption: dessertOpt,
-            saturdaySpecial: Boolean(details.saturdaySpecial ?? selections.saturdaySpecial ?? customObj.saturdaySpecial)
+            saturdaySpecial: Boolean(details.saturdaySpecial ?? selections.saturdaySpecial ?? customObj.saturdaySpecial ?? fixedComponents?.saturdaySpecial)
           };
           setCustomSpecs(specs);
         } else if (plan.includes('basic')) {

@@ -12,31 +12,31 @@ class MenuController {
       const categoryKey = MenuModel.getCityCategory(city, config);
       const categoryConfig = config.cityCategories?.[categoryKey];
 
-      // Deep copy to prevent modifying cache
-      const plans = JSON.parse(JSON.stringify(config.plans));
       const customPricingConfig = { ...config.customPricingConfig };
       const deliveryFeeSettings = categoryConfig?.deliveryFeeSettings || config.deliveryFeeSettings || { minAmountForFreeDelivery: 150, deliveryFee: 15 };
 
-      if (categoryConfig && categoryConfig.planPrices) {
-        if (plans.basic && categoryConfig.planPrices.basic !== undefined) {
-          plans.basic.price = categoryConfig.planPrices.basic;
-        }
-        if (plans.standard && categoryConfig.planPrices.standard !== undefined) {
-          plans.standard.price = categoryConfig.planPrices.standard;
-        }
-        if (plans.premium && categoryConfig.planPrices.premium !== undefined) {
-          plans.premium.price = categoryConfig.planPrices.premium;
-        }
-        if (plans.customizable && categoryConfig.planPrices.customizableBase !== undefined) {
-          plans.customizable.price = categoryConfig.planPrices.customizableBase;
-        }
-        if (categoryConfig.planPrices.customizableBase !== undefined) {
-          customPricingConfig.basePrice = categoryConfig.planPrices.customizableBase;
-        }
+      // Only active plans are public. Deep copy so the cached config is never mutated.
+      const plans = {};
+      Object.values(config.plans || {})
+        .filter((plan) => MenuModel.isPurchasable(plan))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .forEach((plan) => {
+          const copy = JSON.parse(JSON.stringify(plan));
+          const price = MenuModel.resolvePlanPrice(config, plan.key, categoryKey);
+          if (price !== undefined) copy.price = price;
+          if (copy.kind === "fixed" && (!Array.isArray(copy.features) || copy.features.length === 0)) {
+            copy.features = MenuModel.describePlanFeatures(copy);
+          }
+          plans[plan.key] = copy;
+        });
+
+      if (categoryConfig?.planPrices?.customizableBase !== undefined) {
+        customPricingConfig.basePrice = categoryConfig.planPrices.customizableBase;
       }
 
       ResponseUtil.send(res, 200, "Plans retrieved successfully", {
         plans,
+        specialOfferings: config.specialOfferings,
         customPricingConfig,
         deliveryFeeSettings,
         cityCategories: config.cityCategories || {}
@@ -82,7 +82,7 @@ class MenuController {
       const { planType } = req.params;
       const plan = await MenuModel.getPlan(planType);
 
-      if (!plan) {
+      if (!plan || !MenuModel.isPurchasable(plan)) {
         return ResponseUtil.error(res, 404, "Plan not found");
       }
 

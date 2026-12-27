@@ -40,7 +40,7 @@ jest.mock('../src/models/activity.model', () => ({ logActivity: jest.fn().mockRe
 jest.mock('../src/models/notification.model', () => ({ create: jest.fn().mockResolvedValue(true) }));
 jest.mock('../src/services/email.service', () => ({ sendPaymentConfirmationEmail: jest.fn().mockResolvedValue(true) }));
 jest.mock('../src/services/stripe.service', () => ({ cancelSubscription: jest.fn().mockResolvedValue(true) }));
-jest.mock('../src/models/menu.model', () => ({ getMenuConfig: jest.fn().mockResolvedValue({ plans: { standard: { price: 190 } } }), getCityFromAddress: () => 'London', getCityCategory: () => 'local' }));
+jest.mock('../src/models/menu.model', () => ({ ...(() => { const a = jest.requireActual('../src/models/menu.model'); return { BUILDER_PLAN_KEY: a.BUILDER_PLAN_KEY, resolvePlanKey: a.resolvePlanKey.bind(a), resolvePlanPrice: a.resolvePlanPrice.bind(a), isPurchasable: a.isPurchasable.bind(a), isCustomPlanName: a.isCustomPlanName.bind(a), getCustomPlanAvailabilityError: a.getCustomPlanAvailabilityError.bind(a) }; })(), getMenuConfig: jest.fn().mockResolvedValue({ plans: { standard: { price: 190 } } }), getCityFromAddress: () => 'London', getCityCategory: () => 'local' }));
 const Subscription = require('../src/models/subscription.model');
 const UserController = require('../src/controllers/subscription.controller');
 const AdminController = require('../src/controllers/admin.controller');

@@ -75,6 +75,7 @@ class PaymentController {
       let pricingSnapshot = null;
       let checkoutCustomDetails = customDetails;
       let subscriptionDeliveryDays = null;
+      let checkoutPlanName = planName;
 
       if (type !== "subscription" && !isOneTime && (!Number.isFinite(amount) || amount <= 0)) {
         return ResponseUtil.error(res, 400, "Invalid amount");
@@ -89,6 +90,9 @@ class PaymentController {
 
       // Never trust a client-supplied price for a customized one-time meal.
       if (isOneTime) {
+        if (menuConfig.specialOfferings?.oneTime?.status === "hidden") {
+          return ResponseUtil.error(res, 400, "One-time meals are not available right now");
+        }
         try {
           amount = MenuModel.calculateOneTimePrice(customDetails, menuConfig);
         } catch (err) {
@@ -135,12 +139,14 @@ class PaymentController {
       const isCustomSubscription = type === "subscription" && (
         customDetails?.isCustomPlan === true ||
         customDetails?.custom === true ||
-        (planName && planName.toLowerCase().includes("custom"))
+        (!req.body.planKey && MenuModel.isCustomPlanName(menuConfig, planName))
       );
       if (isCustomSubscription) {
         if (!customDetails) {
           return ResponseUtil.error(res, 400, "Custom details are required for custom plan");
         }
+        const customError = MenuModel.getCustomPlanAvailabilityError(menuConfig, customDetails);
+        if (customError) return ResponseUtil.error(res, 400, customError);
         try {
           pricingSnapshot = MenuModel.quoteCustomPlan(customDetails, menuConfig, city);
           amount = pricingSnapshot.customizedSubtotal;
@@ -154,14 +160,13 @@ class PaymentController {
         } catch (err) {
           return ResponseUtil.error(res, 400, err.message);
         }
-      } else if (type === "subscription" && planName) {
-        // Standard plans verification
-        const planKey = planName.toLowerCase();
-        const planInfo = menuConfig.plans?.[planKey];
-        if (!planInfo) return ResponseUtil.error(res, 400, "Invalid subscription plan");
-        let expectedPrice = planInfo.price;
-        if (categoryConfig?.planPrices?.[planKey] !== undefined) {
-          expectedPrice = categoryConfig.planPrices[planKey];
+      } else if (type === "subscription" && (req.body.planKey || planName)) {
+        // Fixed catalog plan: price, contents and schedule come from the server only.
+        const planKey = MenuModel.resolvePlanKey(menuConfig, req.body.planKey || planName);
+        const planInfo = planKey ? menuConfig.plans?.[planKey] : null;
+        if (!planInfo || planInfo.kind === "builder") return ResponseUtil.error(res, 400, "Invalid subscription plan");
+        if (!MenuModel.isPurchasable(planInfo)) {
+          return ResponseUtil.error(res, 400, `${planInfo.name} is no longer available. Please choose another plan.`);
         }
         try {
           if (Array.isArray(customDetails?.deliveryDays)) {
@@ -170,16 +175,18 @@ class PaymentController {
               deliveryDays: customDetails.deliveryDays,
             }, menuConfig, city);
             amount = scheduleQuote.customizedSubtotal;
-            subscriptionDeliveryDays = PriceUtil.normalizeSubscriptionDeliveryDays(
-              scheduleQuote.deliveryDays ?? customDetails.deliveryDays,
-            );
-            checkoutCustomDetails = {
-              ...customDetails,
-              deliveryDays: subscriptionDeliveryDays,
-            };
+            subscriptionDeliveryDays = PriceUtil.normalizeSubscriptionDeliveryDays(scheduleQuote.deliveryDays ?? customDetails.deliveryDays);
           } else {
-            amount = expectedPrice;
+            // Full plan schedule at the zone price.
+            amount = MenuModel.resolvePlanPrice(menuConfig, planKey, categoryKey);
+            subscriptionDeliveryDays = PriceUtil.normalizeSubscriptionDeliveryDays(planInfo.allowedDeliveryDays);
           }
+          checkoutCustomDetails = {
+            planKey,
+            ...(planInfo.components ? { planComponents: planInfo.components } : {}),
+            deliveryDays: subscriptionDeliveryDays,
+          };
+          checkoutPlanName = planInfo.name || planName;
         } catch (err) {
           return ResponseUtil.error(res, 400, err.message);
         }
@@ -289,7 +296,8 @@ class PaymentController {
         userName,
         type, // 'subscription' or 'one-time'
         amount: stripeAmount,
-        planName,
+        planName: checkoutPlanName,
+        planKey: checkoutCustomDetails?.planKey || null,
         deliveryAddress,
         city,
         deliveryDate: scheduledDeliveryDate,
@@ -395,6 +403,8 @@ class PaymentController {
       const isCustomPlanType = planName.toLowerCase().includes('custom') || !!parsedCustomDetails?.isCustomPlan;
       const planData = {
         plan: planName,
+        planKey: session.metadata.planKey || parsedCustomDetails?.planKey || null,
+        planComponents: parsedCustomDetails?.planComponents || null,
         planDetails: { 
           name: planName, 
           price: session.amount_total / 100,

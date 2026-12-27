@@ -171,31 +171,32 @@ const AdminUserDetail: React.FC = () => {
     if (!subscription) return null;
     const details = (subscription as any).planDetails || {};
     const customObj = (subscription as any).customDetails || {};
-    const selections = details.selections || customObj.selections || (subscription as any).selectedComponents || {};
+    const fixedComponents = (subscription as any).planComponents || details.planComponents || customObj.planComponents || null;
+    const selections = details.selections || customObj.selections || (subscription as any).selectedComponents || fixedComponents || {};
     const planName = (subscription.plan || '').toLowerCase();
     const isCustom = Boolean(
       details.custom || details.isCustomPlan || customObj.isCustomPlan ||
       planName.includes('custom') || planName.includes('scratch') ||
       details.roti !== undefined || selections.roti !== undefined || customObj.roti !== undefined ||
       (subscription as any).selectedComponents?.roti !== undefined
-    );
+    ) && !fixedComponents;
 
-    const rawSabji = details.sabji ?? details.sabziChoices ?? selections.sabji ?? selections.sabziChoices ?? customObj.sabji ?? customObj.sabziChoices ?? (subscription as any).selectedComponents?.sabji;
+    const rawSabji = details.sabji ?? details.sabziChoices ?? selections.sabji ?? selections.sabziChoices ?? customObj.sabji ?? customObj.sabziChoices ?? (subscription as any).selectedComponents?.sabji ?? fixedComponents?.sabji;
     const sabzi = rawSabji !== undefined && !isNaN(Number(rawSabji)) ? Number(rawSabji) : (planName.includes('basic') ? 1 : 2);
 
-    const rawRoti = details.roti ?? selections.roti ?? customObj.roti ?? (subscription as any).selectedComponents?.roti;
+    const rawRoti = details.roti ?? selections.roti ?? customObj.roti ?? (subscription as any).selectedComponents?.roti ?? fixedComponents?.roti;
     const roti = rawRoti !== undefined && !isNaN(Number(rawRoti)) ? Number(rawRoti) : (planName.includes('basic') ? 4 : 8);
 
-    const rawRice = details.rice ?? selections.rice ?? customObj.rice ?? (subscription as any).selectedComponents?.rice;
+    const rawRice = details.rice ?? selections.rice ?? customObj.rice ?? (subscription as any).selectedComponents?.rice ?? fixedComponents?.rice;
     const rice = rawRice !== undefined && !isNaN(Number(rawRice)) ? Number(rawRice) : 0;
 
-    const rawDal = details.dal ?? selections.dal ?? customObj.dal ?? (subscription as any).selectedComponents?.dal;
+    const rawDal = details.dal ?? selections.dal ?? customObj.dal ?? (subscription as any).selectedComponents?.dal ?? fixedComponents?.dal;
     const dal = rawDal !== undefined && !isNaN(Number(rawDal)) ? Number(rawDal) : 0;
 
-    const raita = details.raitaFrequency || selections.raitaFrequency || customObj.raitaFrequency || details.raitaOption || (planName.includes('premium') ? 'daily' : 'threePerWeek');
-    const salad = details.saladFrequency || selections.saladFrequency || customObj.saladFrequency || details.saladOption || (planName.includes('premium') ? 'daily' : 'none');
-    const sweet = details.sweetDishFrequency || selections.sweetDishFrequency || customObj.sweetDishFrequency || details.dessertOption || (planName.includes('premium') ? 'twicePerWeek' : 'none');
-    const satSpecial = Boolean(details.saturdaySpecial ?? selections.saturdaySpecial ?? customObj.saturdaySpecial ?? planName.includes('premium'));
+    const raita = details.raitaFrequency || selections.raitaFrequency || customObj.raitaFrequency || details.raitaOption || fixedComponents?.raitaFrequency || (planName.includes('premium') ? 'daily' : 'threePerWeek');
+    const salad = details.saladFrequency || selections.saladFrequency || customObj.saladFrequency || details.saladOption || fixedComponents?.saladFrequency || (planName.includes('premium') ? 'daily' : 'none');
+    const sweet = details.sweetDishFrequency || selections.sweetDishFrequency || customObj.sweetDishFrequency || details.dessertOption || fixedComponents?.sweetDishFrequency || (planName.includes('premium') ? 'twicePerWeek' : 'none');
+    const satSpecial = Boolean(details.saturdaySpecial ?? selections.saturdaySpecial ?? customObj.saturdaySpecial ?? fixedComponents?.saturdaySpecial ?? planName.includes('premium'));
 
     return { isCustom, sabzi, roti, rice, dal, raita, salad, sweet, satSpecial };
   }, [subscription]);

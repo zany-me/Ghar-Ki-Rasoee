@@ -56,6 +56,15 @@ router.get("/menu/config", AdminController.getMenuConfig);
 router.put("/menu/config", AdminController.updateMenuConfig);
 router.post("/menu/upload", upload.single("image"), AdminController.uploadMenuImage);
 
+// Subscription plan catalog (dynamic plans)
+const PlanController = require("../controllers/plan.controller");
+router.get("/plans", PlanController.listPlans);
+router.post("/plans", PlanController.createPlan);
+router.put("/plans/special/:offering", PlanController.updateSpecialOffering);
+router.put("/plans/:key", PlanController.updatePlan);
+router.patch("/plans/:key/status", PlanController.setPlanStatus);
+router.delete("/plans/:key", PlanController.deletePlan);
+
 // Reviews management
 router.get("/reviews", AdminController.getAllReviews);
 router.delete("/reviews/:reviewId", AdminController.deleteReview);
