@@ -65,6 +65,12 @@ router.put("/plans/:key", PlanController.updatePlan);
 router.patch("/plans/:key/status", PlanController.setPlanStatus);
 router.delete("/plans/:key", PlanController.deletePlan);
 
+// Dynamic Delivery Zones
+router.get("/zones", PlanController.listZones);
+router.post("/zones", PlanController.createZone);
+router.put("/zones/:key", PlanController.updateZone);
+router.delete("/zones/:key", PlanController.deleteZone);
+
 // Reviews management
 router.get("/reviews", AdminController.getAllReviews);
 router.delete("/reviews/:reviewId", AdminController.deleteReview);

@@ -945,7 +945,24 @@ class MenuModel {
       toFinitePrice(normalized.customPricingConfig.scratchBasePrice, "scratchBasePrice");
     }
     validateDeliverySettings(normalized.deliveryFeeSettings, "deliveryFeeSettings");
+    const seenCities = new Map();
     for (const [categoryKey, category] of Object.entries(normalized.cityCategories || {})) {
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(String(categoryKey || ""))) {
+        throw new Error(`Invalid zone key "${categoryKey}": use lowercase letters, numbers and dashes`);
+      }
+      if (category?.name !== undefined && (typeof category.name !== "string" || !category.name.trim())) {
+        throw new Error(`Zone name is required for "${categoryKey}"`);
+      }
+      if (Array.isArray(category?.cities)) {
+        for (const city of category.cities) {
+          const norm = this.normalizeCityName(city);
+          if (!norm) continue;
+          if (seenCities.has(norm) && seenCities.get(norm) !== categoryKey) {
+            throw new Error(`City "${city}" is already assigned to zone "${seenCities.get(norm)}"`);
+          }
+          seenCities.set(norm, categoryKey);
+        }
+      }
       validateDeliverySettings(category.deliveryFeeSettings, `cityCategories.${categoryKey}.deliveryFeeSettings`);
     }
     return normalized;

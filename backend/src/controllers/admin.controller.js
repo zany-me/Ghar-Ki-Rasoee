@@ -1231,6 +1231,7 @@ class AdminController {
         ...req.body,
         plans: current?.plans || req.body?.plans,
         specialOfferings: current?.specialOfferings || req.body?.specialOfferings,
+        cityCategories: current?.cityCategories || req.body?.cityCategories,
       };
       
       let validatedConfig;

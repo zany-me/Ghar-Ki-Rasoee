@@ -257,5 +257,87 @@ describe("Dynamic Subscription Plans", () => {
       expect(res.body.data.offering).toEqual({ name: "Single Tiffin Trial", status: "hidden" });
     });
   });
+
+  describe("Dynamic Delivery Zones CRUD & Pricing", () => {
+    it("creates a 3rd delivery zone, syncs per-plan prices, and resolves addresses & quotes for it", async () => {
+      const createRes = makeRes();
+      await PlanController.createZone(
+        {
+          body: {
+            name: "Tri-Cities",
+            cities: ["Coquitlam", "Port Moody", "Port Coquitlam"],
+            deliveryFeeSettings: { minAmountForFreeDelivery: 180, deliveryFeePerSelectedDay: 5 },
+            planPrices: { basic: 165, standard: 205, premium: 235, customizableBase: 110 },
+          },
+        },
+        createRes
+      );
+      expect(createRes.statusCode).toBe(201);
+      expect(createRes.body.data.zone).toMatchObject({
+        key: "tri-cities",
+        name: "Tri-Cities",
+        cities: ["Coquitlam", "Port Moody", "Port Coquitlam"],
+      });
+
+      const cfg = await MenuModel.getMenuConfig(true);
+      expect(MenuModel.getCityCategory("Port Moody", cfg)).toBe("tri-cities");
+      expect(MenuModel.resolvePlanPrice(cfg, "standard", "tri-cities")).toBe(205);
+      expect(cfg.plans.standard.prices["tri-cities"]).toBe(205);
+
+      const quote = MenuModel.quoteCustomPlan({ basePlan: "standard" }, cfg, "Coquitlam");
+      expect(quote.customizedSubtotal).toBe(205);
+
+      const addrCheck = await MenuModel.validateDeliveryAddress("1200 Pinetree Way, Coquitlam, BC", "Port Moody", cfg);
+      expect(addrCheck.valid).toBe(true);
+      expect(addrCheck.categoryKey).toBe("tri-cities");
+    });
+
+    it("rejects assigning a city that already belongs to another zone", async () => {
+      const res = makeRes();
+      await PlanController.createZone(
+        {
+          body: {
+            name: "Downtown",
+            cities: ["Vancouver"],
+            deliveryFeeSettings: { minAmountForFreeDelivery: 150, deliveryFeePerSelectedDay: 4 },
+            planPrices: { standard: 200 },
+          },
+        },
+        res
+      );
+      expect(res.statusCode).toBe(400);
+      expect(res.body.message).toMatch(/already assigned to zone/i);
+    });
+
+    it("updates zone prices, deletes unused zone, and blocks deleting the last remaining zone", async () => {
+      const updRes = makeRes();
+      await PlanController.updateZone(
+        {
+          params: { key: "far" },
+          body: { name: "Fraser Valley", cities: ["Abbotsford", "Chilliwack"], planPrices: { standard: 245 } },
+        },
+        updRes
+      );
+      expect(updRes.statusCode).toBe(200);
+      expect(updRes.body.data.zone.name).toBe("Fraser Valley");
+
+      let cfg = await MenuModel.getMenuConfig(true);
+      expect(cfg.plans.standard.prices.far).toBe(245);
+
+      const delRes = makeRes();
+      await PlanController.deleteZone({ params: { key: "far" } }, delRes);
+      expect(delRes.statusCode).toBe(200);
+
+      cfg = await MenuModel.getMenuConfig(true);
+      expect(cfg.cityCategories.far).toBeUndefined();
+      expect(cfg.plans.standard.prices.far).toBeUndefined();
+
+      // Deleting the last remaining zone ("local") must fail with 400
+      const lastRes = makeRes();
+      await PlanController.deleteZone({ params: { key: "local" } }, lastRes);
+      expect(lastRes.statusCode).toBe(400);
+      expect(lastRes.body.message).toMatch(/at least one delivery zone/i);
+    });
+  });
 });
 

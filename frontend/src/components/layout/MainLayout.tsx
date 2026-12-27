@@ -48,9 +48,24 @@ const MainLayout: React.FC = () => {
   // Show modal if not selected or if user clicked to change city
   const showCityModal = (!selectedCity && !isBypassed) || isCityModalOpen;
 
-  // Group cities by category
-  const localCities = supportedCities.filter((c) => c.categoryKey === 'local');
-  const farCities = supportedCities.filter((c) => c.categoryKey === 'far');
+  // Group cities dynamically by every configured delivery zone
+  const zoneStyles = [
+    { dot: 'bg-emerald-500', pill: 'text-emerald-700 bg-emerald-50', active: 'bg-primary text-white shadow-md shadow-primary/20 ring-2 ring-primary/30', hover: 'hover:bg-emerald-50 hover:text-emerald-700', tag: 'bg-emerald-100 text-emerald-800' },
+    { dot: 'bg-blue-500', pill: 'text-blue-700 bg-blue-50', active: 'bg-blue-600 text-white shadow-md shadow-blue-600/20 ring-2 ring-blue-600/30', hover: 'hover:bg-blue-50 hover:text-blue-700', tag: 'bg-blue-100 text-blue-800' },
+    { dot: 'bg-purple-500', pill: 'text-purple-700 bg-purple-50', active: 'bg-purple-600 text-white shadow-md shadow-purple-600/20 ring-2 ring-purple-600/30', hover: 'hover:bg-purple-50 hover:text-purple-700', tag: 'bg-purple-100 text-purple-800' },
+    { dot: 'bg-amber-500', pill: 'text-amber-700 bg-amber-50', active: 'bg-amber-600 text-white shadow-md shadow-amber-600/20 ring-2 ring-amber-600/30', hover: 'hover:bg-amber-50 hover:text-amber-700', tag: 'bg-amber-100 text-amber-800' },
+    { dot: 'bg-rose-500', pill: 'text-rose-700 bg-rose-50', active: 'bg-rose-600 text-white shadow-md shadow-rose-600/20 ring-2 ring-rose-600/30', hover: 'hover:bg-rose-50 hover:text-rose-700', tag: 'bg-rose-100 text-rose-800' },
+    { dot: 'bg-teal-500', pill: 'text-teal-700 bg-teal-50', active: 'bg-teal-600 text-white shadow-md shadow-teal-600/20 ring-2 ring-teal-600/30', hover: 'hover:bg-teal-50 hover:text-teal-700', tag: 'bg-teal-100 text-teal-800' },
+  ];
+  const zoneKeys = Object.keys(cityCategories);
+  const zoneGroups = zoneKeys
+    .map((zoneKey, idx) => ({
+      zoneKey,
+      name: cityCategories[zoneKey]?.name || zoneKey,
+      cities: supportedCities.filter((c) => c.categoryKey === zoneKey),
+      style: zoneStyles[idx % zoneStyles.length],
+    }))
+    .filter((group) => group.cities.length > 0);
 
   return (
     <>
@@ -141,9 +156,7 @@ const MainLayout: React.FC = () => {
                             </span>
                             <span
                               className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-                                cityObj.categoryKey === 'local'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-blue-100 text-blue-800'
+                                zoneStyles[Math.max(0, zoneKeys.indexOf(cityObj.categoryKey)) % zoneStyles.length].tag
                               }`}
                             >
                               {cityObj.categoryName}
@@ -166,22 +179,21 @@ const MainLayout: React.FC = () => {
                 )}
               </div>
 
-              {/* Grouped Serviceable Cities */}
+              {/* Grouped Serviceable Cities (Dynamic Zones) */}
               <div className="space-y-4 pt-1">
-                {/* Local Cities Section */}
-                {localCities.length > 0 && (
-                  <div>
+                {zoneGroups.map((group, gIdx) => (
+                  <div key={group.zoneKey} className={gIdx > 0 ? 'pt-3 border-t border-slate-100' : ''}>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        {cityCategories.local?.name || 'Local Cities'} (Lower Mainland)
+                      <span className="text-[11px] font-black text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${group.style.dot}`}></span>
+                        {group.name}
                       </span>
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        Standard Pricing
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${group.style.pill}`}>
+                        {group.cities.length} {group.cities.length === 1 ? 'city' : 'cities'}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {localCities.map((c) => {
+                      {group.cities.map((c) => {
                         const isSelected = selectedCity?.toLowerCase() === c.name.toLowerCase();
                         return (
                           <button
@@ -190,8 +202,8 @@ const MainLayout: React.FC = () => {
                             onClick={() => handleSelectCity(c.name)}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 ${
                               isSelected
-                                ? 'bg-primary text-white shadow-md shadow-primary/20 ring-2 ring-primary/30'
-                                : 'bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700'
+                                ? group.style.active
+                                : `bg-slate-100 ${group.style.hover} text-slate-700`
                             }`}
                           >
                             {isSelected && <Check size={12} strokeWidth={3} />}
@@ -201,42 +213,7 @@ const MainLayout: React.FC = () => {
                       })}
                     </div>
                   </div>
-                )}
-
-                {/* Far Cities Section */}
-                {farCities.length > 0 && (
-                  <div className="pt-2 border-t border-slate-100">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                        {cityCategories.far?.name || 'Far Cities'} (Extended Delivery)
-                      </span>
-                      <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                        Far Tier Pricing
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {farCities.map((c) => {
-                        const isSelected = selectedCity?.toLowerCase() === c.name.toLowerCase();
-                        return (
-                          <button
-                            key={c.name}
-                            type="button"
-                            onClick={() => handleSelectCity(c.name)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 ${
-                              isSelected
-                                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20 ring-2 ring-blue-600/30'
-                                : 'bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700'
-                            }`}
-                          >
-                            {isSelected && <Check size={12} strokeWidth={3} />}
-                            {c.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                ))}
               </div>
             </div>
           </div>

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import NumberInput from '../../../components/common/NumberInput';
 import AdminPlansManager from './AdminPlansManager';
+import AdminZonesManager from './AdminZonesManager';
 
 interface PlanConfig {
   name: string;
@@ -290,38 +291,6 @@ const AdminMenu: React.FC = () => {
       updated.deliveryFeeSettings = { minAmountForFreeDelivery: 150, deliveryFee: 15 };
     }
     updated.deliveryFeeSettings[key] = value;
-    setConfig(updated);
-  };
-
-  const updateCityCategorySetting = (
-    categoryKey: string,
-    field: 'name' | 'cities' | 'minAmountForFreeDelivery' | 'deliveryFeePerSelectedDay' | 'basic' | 'standard' | 'premium' | 'customizableBase',
-    value: any
-  ) => {
-    if (!config) return;
-    const updated = { ...config };
-    if (!updated.cityCategories) {
-      updated.cityCategories = {};
-    }
-    if (!updated.cityCategories[categoryKey]) {
-      updated.cityCategories[categoryKey] = {
-        name: categoryKey === 'local' ? 'Local Cities' : 'Far Cities',
-        cities: [],
-        deliveryFeeSettings: { minAmountForFreeDelivery: 150, deliveryFee: 15 },
-        planPrices: { basic: 150, standard: 190, premium: 220, customizableBase: 100 }
-      };
-    }
-
-    const cat = updated.cityCategories[categoryKey];
-    if (field === 'name') {
-      cat.name = value;
-    } else if (field === 'cities') {
-      cat.cities = value;
-    } else if (field === 'minAmountForFreeDelivery' || field === 'deliveryFeePerSelectedDay') {
-      cat.deliveryFeeSettings[field] = Number(value) || 0;
-    } else {
-      cat.planPrices[field] = Number(value) || 0;
-    }
     setConfig(updated);
   };
 
@@ -1111,188 +1080,13 @@ const AdminMenu: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: CITY PRICING & ZONES                                               */}
+      {/* TAB 2: DYNAMIC CITY PRICING & ZONES                                       */}
       {/* ========================================================================= */}
       {activeTab === 'cities' && (
-        <div className="space-y-8">
-          <section className="bg-white rounded-3xl border border-stone-200/60 p-6 sm:p-8 lg:p-10 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.03)] space-y-6">
-            <div className="border-b border-stone-100 pb-5">
-              <span className="text-[10px] font-extrabold tracking-widest text-teal-800 bg-teal-100 border border-teal-200 px-2.5 py-0.5 rounded-md uppercase">
-                Geographic Tiering
-              </span>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 mt-1">
-                City Pricing &amp; Delivery Zones
-              </h2>
-              <p className="text-stone-500 text-xs mt-1 max-w-3xl">
-                Configure baseline plan prices and free delivery thresholds for local vs far municipal zones.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-              {(['local', 'far'] as const).map((catKey) => {
-                const category = config.cityCategories?.[catKey] || {
-                  name: catKey === 'local' ? 'Local Cities' : 'Far Cities',
-                  cities: [],
-                  deliveryFeeSettings: { minAmountForFreeDelivery: 150, deliveryFee: 15 },
-                  planPrices: { basic: 150, standard: 190, premium: 220, customizableBase: 100 }
-                };
-
-                const isLocal = catKey === 'local';
-
-                return (
-                  <div 
-                    key={catKey} 
-                    className={`rounded-2xl border p-5 sm:p-6 space-y-5 ${
-                      isLocal 
-                        ? 'border-sky-250 border-l-4 border-l-sky-500 bg-gradient-to-b from-sky-50/30 via-white to-white' 
-                        : 'border-purple-250 border-l-4 border-l-purple-500 bg-gradient-to-b from-purple-50/30 via-white to-white'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-stone-200/50 pb-4">
-                      <div>
-                        <span className={`text-[10px] font-bold uppercase ${isLocal ? 'text-sky-700' : 'text-purple-700'}`}>
-                          Zone Category
-                        </span>
-                        <input
-                          type="text"
-                          value={category.name}
-                          onChange={(e) => updateCityCategorySetting(catKey, 'name', e.target.value)}
-                          className="font-bold text-stone-900 text-base bg-transparent border-b border-dashed border-stone-300 focus:border-stone-900 focus:outline-none w-full"
-                        />
-                      </div>
-                      <span className={`text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded ${
-                        isLocal ? 'bg-sky-100 text-sky-800' : 'bg-purple-100 text-purple-800'
-                      } self-start`}>
-                        Zone: {catKey}
-                      </span>
-                    </div>
-
-                    {/* Cities Tag Editor */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-semibold text-stone-700 uppercase tracking-wider">Assigned Cities</label>
-                        <span className="text-[11px] text-stone-400 font-medium">{category.cities.length} cities</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 p-3 bg-white border border-stone-200/80 rounded-xl min-h-[56px]">
-                        {category.cities.map((city, cIdx) => (
-                          <span
-                            key={cIdx}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold ${
-                              isLocal ? 'bg-sky-50 text-sky-800 border border-sky-200' : 'bg-purple-50 text-purple-800 border border-purple-200'
-                            }`}
-                          >
-                            <span>{city}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newCities = category.cities.filter((_, i) => i !== cIdx);
-                                updateCityCategorySetting(catKey, 'cities', newCities);
-                              }}
-                              className="text-stone-400 hover:text-rose-600 transition"
-                            >
-                              ✕
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          id={`new-city-${catKey}`}
-                          placeholder="e.g. Richmond, Burnaby"
-                          className="px-3.5 py-1.5 text-xs bg-white border border-stone-200/80 rounded-xl flex-1 focus:outline-none focus:border-stone-900 font-medium"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const input = e.currentTarget;
-                              const val = input.value.trim();
-                              if (val && !category.cities.includes(val)) {
-                                updateCityCategorySetting(catKey, 'cities', [...category.cities, val]);
-                                input.value = '';
-                              }
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const input = document.getElementById(`new-city-${catKey}`) as HTMLInputElement;
-                            if (input && input.value.trim() && !category.cities.includes(input.value.trim())) {
-                              updateCityCategorySetting(catKey, 'cities', [...category.cities, input.value.trim()]);
-                              input.value = '';
-                            }
-                          }}
-                          className={`px-3.5 py-1.5 text-white rounded-xl text-xs font-semibold transition ${
-                            isLocal ? 'bg-sky-700 hover:bg-sky-800' : 'bg-purple-700 hover:bg-purple-800'
-                          }`}
-                        >
-                          + Add City
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Zone Custom Base Price (per-plan zone prices are managed in Subscription Plans) */}
-                    <div className="space-y-2 pt-2 border-t border-stone-200/50">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">Zone Pricing</label>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('tiers')}
-                          className="text-[10px] font-bold text-purple-700 hover:underline"
-                        >
-                          Edit per-plan prices in Subscription Plans →
-                        </button>
-                      </div>
-                      <div className="bg-white p-2.5 rounded-xl border border-stone-200/70 max-w-xs">
-                        <span className="text-[10px] text-amber-700 font-bold block">Build Your Own Base Price</span>
-                        <div className="relative flex items-center mt-1">
-                          <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                          <NumberInput
-                            min={0}
-                            value={category.planPrices.customizableBase}
-                            onChange={(val) => updateCityCategorySetting(catKey, 'customizableBase', val)}
-                            className="w-full pl-5 pr-2 py-1 bg-stone-50/50 border border-stone-200 rounded text-xs font-bold text-stone-900"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Zone Delivery Fee */}
-                    <div className="grid grid-cols-2 gap-3 pt-2 border-t border-stone-200/50">
-                      <div>
-                        <span className="text-[10px] font-bold text-stone-700 block">Free Threshold ($)</span>
-                        <div className="relative flex items-center mt-1">
-                          <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                          <NumberInput
-                            min={0}
-                            value={category.deliveryFeeSettings.minAmountForFreeDelivery}
-                            onChange={(val) => updateCityCategorySetting(catKey, 'minAmountForFreeDelivery', val)}
-                            className="w-full pl-5 pr-2 py-1 bg-white border border-stone-200 rounded text-xs font-bold text-stone-900"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] font-bold text-stone-700 block">Daily Rate ($/day)</span>
-                        <div className="relative flex items-center mt-1">
-                          <span className="absolute left-2 text-stone-400 text-xs">$</span>
-                          <NumberInput
-                            min={0}
-                            step="0.01"
-                            value={category.deliveryFeeSettings.deliveryFeePerSelectedDay ?? Number(((category.deliveryFeeSettings.deliveryFee || 15) / 6).toFixed(2))}
-                            onChange={(val) => updateCityCategorySetting(catKey, 'deliveryFeePerSelectedDay', val)}
-                            className="w-full pl-5 pr-2 py-1 bg-white border border-stone-200 rounded text-xs font-bold text-stone-900"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
+        <AdminZonesManager
+          onZonesChanged={fetchConfig}
+          onJumpToPlans={() => setActiveTab('tiers')}
+        />
       )}
 
       {/* ========================================================================= */}

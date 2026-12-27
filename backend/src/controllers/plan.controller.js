@@ -232,6 +232,191 @@ class PlanController {
       handle(res, error, "Failed to update offering");
     }
   }
+
+  // =========================================================================
+  // DYNAMIC DELIVERY ZONES CRUD
+  // =========================================================================
+
+  static async listZones(req, res) {
+    try {
+      const config = await MenuModel.getMenuConfig(true);
+      const fixedPlans = Object.values(config.plans || {})
+        .filter((p) => p.kind === "fixed")
+        .sort((a, b) => (a.sortOrder ?? 500) - (b.sortOrder ?? 500));
+
+      const zones = Object.entries(config.cityCategories || {}).map(([key, cat]) => {
+        const planPrices = { ...(cat?.planPrices || {}) };
+        for (const p of fixedPlans) {
+          const resolved = MenuModel.resolvePlanPrice(config, p.key, key);
+          if (resolved !== undefined) planPrices[p.key] = resolved;
+        }
+        return {
+          key,
+          name: cat?.name || key,
+          cities: Array.isArray(cat?.cities) ? cat.cities : [],
+          deliveryFeeSettings: {
+            minAmountForFreeDelivery: Number(cat?.deliveryFeeSettings?.minAmountForFreeDelivery ?? 150),
+            deliveryFee: Number(cat?.deliveryFeeSettings?.deliveryFee ?? 15),
+            deliveryFeePerSelectedDay: cat?.deliveryFeeSettings?.deliveryFeePerSelectedDay !== undefined
+              ? Number(cat.deliveryFeeSettings.deliveryFeePerSelectedDay)
+              : Number(((Number(cat?.deliveryFeeSettings?.deliveryFee ?? 15)) / 6).toFixed(2)),
+          },
+          planPrices,
+        };
+      });
+
+      ResponseUtil.send(res, 200, "Zones retrieved successfully", {
+        zones,
+        plans: fixedPlans.map((p) => ({ key: p.key, name: p.name, price: p.price, status: p.status })),
+      });
+    } catch (error) {
+      handle(res, error, "Failed to retrieve delivery zones");
+    }
+  }
+
+  static sanitizeZoneInput(body = {}) {
+    const out = {};
+    if (body.name !== undefined) {
+      if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 60) {
+        throw new PlanError(400, "Zone name is required (max 60 characters)");
+      }
+      out.name = body.name.trim();
+    }
+    if (body.cities !== undefined) {
+      if (!Array.isArray(body.cities)) throw new PlanError(400, "Cities must be a list");
+      const seen = new Set();
+      out.cities = [];
+      for (const raw of body.cities) {
+        const trimmed = String(raw || "").trim();
+        const norm = MenuModel.normalizeCityName(trimmed);
+        if (norm && !seen.has(norm)) {
+          seen.add(norm);
+          out.cities.push(trimmed);
+        }
+      }
+    }
+    if (body.deliveryFeeSettings !== undefined) {
+      const s = body.deliveryFeeSettings || {};
+      const minFree = Number(s.minAmountForFreeDelivery ?? 150);
+      const perDay = s.deliveryFeePerSelectedDay !== undefined ? Number(s.deliveryFeePerSelectedDay) : undefined;
+      const flat = s.deliveryFee !== undefined ? Number(s.deliveryFee) : (perDay !== undefined ? Number((perDay * 6).toFixed(2)) : 15);
+      if (!Number.isFinite(minFree) || minFree < 0) throw new PlanError(400, "Free delivery threshold must be 0 or greater");
+      if (perDay !== undefined && (!Number.isFinite(perDay) || perDay < 0)) throw new PlanError(400, "Daily delivery rate must be 0 or greater");
+      if (!Number.isFinite(flat) || flat < 0) throw new PlanError(400, "Delivery fee must be 0 or greater");
+      out.deliveryFeeSettings = {
+        minAmountForFreeDelivery: minFree,
+        deliveryFee: flat,
+        ...(perDay !== undefined ? { deliveryFeePerSelectedDay: perDay } : {}),
+      };
+    }
+    if (body.planPrices !== undefined) {
+      if (!body.planPrices || typeof body.planPrices !== "object" || Array.isArray(body.planPrices)) {
+        throw new PlanError(400, "Zone plan prices must be an object");
+      }
+      const planPrices = {};
+      for (const [planKey, val] of Object.entries(body.planPrices)) {
+        if (val === "" || val === null || val === undefined) continue;
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 0 || num > 100000) {
+          throw new PlanError(400, `Invalid price for plan "${planKey}"`);
+        }
+        planPrices[planKey] = num;
+      }
+      out.planPrices = planPrices;
+    }
+    return out;
+  }
+
+  static async createZone(req, res) {
+    try {
+      const body = req.body || {};
+      const key = slugify(body.key || body.name);
+      if (!key) throw new PlanError(400, "Zone name is required");
+      const input = PlanController.sanitizeZoneInput(body);
+      if (!input.name) throw new PlanError(400, "Zone name is required");
+
+      const { config } = await saveConfig((cfg) => {
+        cfg.cityCategories = cfg.cityCategories || {};
+        if (cfg.cityCategories[key]) throw new PlanError(409, `A zone with key "${key}" already exists`);
+        const planPrices = { customizableBase: 0, ...(input.planPrices || {}) };
+        cfg.cityCategories[key] = {
+          name: input.name,
+          cities: input.cities || [],
+          deliveryFeeSettings: input.deliveryFeeSettings || { minAmountForFreeDelivery: 150, deliveryFee: 15, deliveryFeePerSelectedDay: 2.5 },
+          planPrices,
+        };
+        // Sync per-plan zone prices onto each fixed plan
+        for (const [planKey, price] of Object.entries(planPrices)) {
+          if (cfg.plans?.[planKey]?.kind === "fixed") {
+            cfg.plans[planKey].prices = { ...(cfg.plans[planKey].prices || {}), [key]: price };
+          }
+        }
+      });
+
+      ResponseUtil.send(res, 201, "Delivery zone created successfully", {
+        zone: { key, ...config.cityCategories[key] },
+      });
+    } catch (error) {
+      handle(res, error, "Failed to create delivery zone");
+    }
+  }
+
+  static async updateZone(req, res) {
+    try {
+      const { key } = req.params;
+      const input = PlanController.sanitizeZoneInput(req.body || {});
+      const { config } = await saveConfig((cfg) => {
+        const existing = cfg.cityCategories?.[key];
+        if (!existing) throw new PlanError(404, "Delivery zone not found");
+        const mergedPlanPrices = input.planPrices !== undefined
+          ? { ...(existing.planPrices || {}), ...input.planPrices }
+          : (existing.planPrices || {});
+        cfg.cityCategories[key] = {
+          ...existing,
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.cities !== undefined ? { cities: input.cities } : {}),
+          ...(input.deliveryFeeSettings !== undefined ? { deliveryFeeSettings: input.deliveryFeeSettings } : {}),
+          planPrices: mergedPlanPrices,
+        };
+        // Sync per-plan zone prices onto each fixed plan
+        if (input.planPrices !== undefined) {
+          for (const [planKey, price] of Object.entries(input.planPrices)) {
+            if (cfg.plans?.[planKey]?.kind === "fixed") {
+              cfg.plans[planKey].prices = { ...(cfg.plans[planKey].prices || {}), [key]: price };
+            }
+          }
+        }
+      });
+
+      ResponseUtil.send(res, 200, "Delivery zone updated successfully", {
+        zone: { key, ...config.cityCategories[key] },
+      });
+    } catch (error) {
+      handle(res, error, "Failed to update delivery zone");
+    }
+  }
+
+  static async deleteZone(req, res) {
+    try {
+      const { key } = req.params;
+      await saveConfig((cfg) => {
+        const categories = cfg.cityCategories || {};
+        if (!categories[key]) throw new PlanError(404, "Delivery zone not found");
+        if (Object.keys(categories).length <= 1) {
+          throw new PlanError(400, "At least one delivery zone must remain active");
+        }
+        delete cfg.cityCategories[key];
+        for (const plan of Object.values(cfg.plans || {})) {
+          if (plan?.prices && plan.prices[key] !== undefined) {
+            delete plan.prices[key];
+          }
+        }
+      });
+      ResponseUtil.send(res, 200, "Delivery zone deleted successfully", { key });
+    } catch (error) {
+      handle(res, error, "Failed to delete delivery zone");
+    }
+  }
 }
 
 PlanController.slugify = slugify;
