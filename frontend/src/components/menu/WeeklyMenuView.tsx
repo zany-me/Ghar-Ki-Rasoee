@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { ENV } from '../../config/env.config';
 import { menuData, DayMenu } from '../../data/menuData';
 import { ChevronRight, Utensils, Star } from 'lucide-react';
 
 interface WeeklyMenuViewProps {
-  planType: 'basic' | 'standard' | 'premium';
+  planType: string;
+  planName?: string;
+  planPrice?: number;
+  hasSaturdaySpecial?: boolean;
 }
 
 const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -16,17 +21,40 @@ const dayNames: Record<string, string> = {
   saturday: 'Saturday'
 };
 
-const WeeklyMenuView: React.FC<WeeklyMenuViewProps> = ({ planType }) => {
+const WeeklyMenuView: React.FC<WeeklyMenuViewProps> = ({ planType, planName, planPrice, hasSaturdaySpecial }) => {
   const [selectedDay, setSelectedDay] = useState<string>('monday');
-  const weeklyMenu = menuData.weeklyMenus[planType];
-  const plan = menuData.plans[planType];
+  const [liveMenu, setLiveMenu] = useState<Record<string, DayMenu> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLiveMenu(null);
+    axios
+      .get(`${ENV.API_URL}/menu/plans/${encodeURIComponent(planType)}/menu`)
+      .then((res) => {
+        if (active && res.data?.data?.weeklyMenu) {
+          setLiveMenu(res.data.data.weeklyMenu);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [planType]);
+
+  const fallbackMenus = menuData.weeklyMenus as unknown as Record<string, Record<string, DayMenu>>;
+  const fallbackPlans = menuData.plans as unknown as Record<string, { name: string; price: number }>;
+  const weeklyMenu = liveMenu || fallbackMenus[planType] || fallbackMenus.standard;
+  const plan = {
+    name: planName || fallbackPlans[planType]?.name || planType,
+    price: planPrice ?? fallbackPlans[planType]?.price ?? 0,
+  };
 
   if (!weeklyMenu) return <div>Menu not available</div>;
 
-  const currentDayMenu = weeklyMenu[selectedDay as keyof typeof weeklyMenu] as DayMenu;
+  const currentDayMenu = (weeklyMenu[selectedDay] || weeklyMenu.monday) as DayMenu;
 
   const renderDayMenu = (dayMenu: DayMenu) => {
-    if (dayMenu.isSaturdaySpecial && planType === 'premium') {
+    if (dayMenu.isSaturdaySpecial && (hasSaturdaySpecial ?? planType === 'premium')) {
       return (
         <div className="space-y-6">
           <div className="bg-gradient-to-r from-yellow-50 to-orange-50 border-2 border-yellow-400 rounded-lg p-6">

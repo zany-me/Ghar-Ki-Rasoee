@@ -19,11 +19,27 @@ import AdminPlansManager from './AdminPlansManager';
 import AdminZonesManager from './AdminZonesManager';
 
 interface PlanConfig {
+  key?: string;
   name: string;
   price: number;
   features: string[];
+  kind?: 'fixed' | 'builder';
+  status?: 'active' | 'hidden' | 'archived';
+  sortOrder?: number;
+  menuTemplate?: string;
+  allowedDeliveryDays?: string[];
   roti?: number;
   sabziChoices?: number;
+  components?: {
+    roti: number;
+    sabji: number;
+    dal: number;
+    rice: number;
+    raitaFrequency: string;
+    saladFrequency: string;
+    sweetDishFrequency: string;
+    saturdaySpecial: boolean;
+  };
 }
 
 interface CustomPricingRules {
@@ -111,11 +127,7 @@ interface CityCategoryConfig {
 interface MenuConfig {
   plans: Record<string, PlanConfig>;
   customPricingConfig: CustomPricingRules;
-  weeklyMenus: {
-    basic: WeeklyMenuConfig;
-    standard: WeeklyMenuConfig;
-    premium: WeeklyMenuConfig;
-  };
+  weeklyMenus: Record<string, WeeklyMenuConfig>;
   menuImages?: {
     vancouver: string;
     others: string;
@@ -138,7 +150,7 @@ const AdminMenu: React.FC = () => {
   
   // Tab states
   const [activeTab, setActiveTab] = useState<MenuTab>('pricing');
-  const [selectedPlan, setSelectedPlan] = useState<'basic' | 'standard' | 'premium'>('standard');
+  const [selectedPlan, setSelectedPlan] = useState<string>('standard');
   const [selectedDay, setSelectedDay] = useState<'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'>('monday');
 
   const [uploadingVancouver, setUploadingVancouver] = useState(false);
@@ -294,19 +306,53 @@ const AdminMenu: React.FC = () => {
     setConfig(updated);
   };
 
+  const getDefaultWeeklyMenuForPlan = (cfg: MenuConfig, planKey: string): WeeklyMenuConfig => {
+    const plan = cfg.plans?.[planKey];
+    const templateKey = plan?.menuTemplate || 'standard';
+    const baseTemplate = cfg.weeklyMenus?.[templateKey] || cfg.weeklyMenus?.standard || cfg.weeklyMenus?.basic;
+    const defaultRoti = plan?.components?.roti ?? plan?.roti ?? 8;
+    const emptyDay = (): MenuItem => ({ sabziOptions: ['Sabji 1'], sabziSet1: ['Sabji 1'], sabziSet2: ['Sabji 2'], roti: defaultRoti, raita: false });
+    const cloneDay = (d: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'): MenuItem => ({
+      ...(baseTemplate?.[d] ? JSON.parse(JSON.stringify(baseTemplate[d])) : emptyDay()),
+      roti: defaultRoti,
+    });
+    return {
+      monday: cloneDay('monday'),
+      tuesday: cloneDay('tuesday'),
+      wednesday: cloneDay('wednesday'),
+      thursday: cloneDay('thursday'),
+      friday: cloneDay('friday'),
+      saturday: cloneDay('saturday'),
+    };
+  };
+
+  const ensurePlanWeeklyMenu = (updated: MenuConfig, planKey: string): WeeklyMenuConfig => {
+    if (!updated.weeklyMenus) updated.weeklyMenus = {};
+    if (!updated.weeklyMenus[planKey]) {
+      updated.weeklyMenus[planKey] = getDefaultWeeklyMenuForPlan(updated, planKey);
+    }
+    return updated.weeklyMenus[planKey];
+  };
+
   const updateMenuField = (field: keyof MenuItem, value: any) => {
     if (!config) return;
-    const updated = { ...config };
-    const targetMenu = updated.weeklyMenus[selectedPlan][selectedDay];
-    (targetMenu as any)[field] = value;
+    const updated: MenuConfig = { ...config, weeklyMenus: { ...config.weeklyMenus } };
+    const planMenu = ensurePlanWeeklyMenu(updated, selectedPlan);
+    updated.weeklyMenus[selectedPlan] = {
+      ...planMenu,
+      [selectedDay]: { ...planMenu[selectedDay], [field]: value },
+    };
     setConfig(updated);
   };
 
   const updateMenuArrayDirect = (field: keyof MenuItem, newArray: string[]) => {
     if (!config) return;
-    const updated = { ...config };
-    const targetMenu = updated.weeklyMenus[selectedPlan][selectedDay];
-    (targetMenu as any)[field] = newArray;
+    const updated: MenuConfig = { ...config, weeklyMenus: { ...config.weeklyMenus } };
+    const planMenu = ensurePlanWeeklyMenu(updated, selectedPlan);
+    updated.weeklyMenus[selectedPlan] = {
+      ...planMenu,
+      [selectedDay]: { ...planMenu[selectedDay], [field]: newArray },
+    };
     setConfig(updated);
   };
 
@@ -1090,42 +1136,94 @@ const AdminMenu: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: WEEKLY MENU PLANNER                                                */}
+      {/* TAB 3: WEEKLY MENU PLANNER (FULLY DYNAMIC PER PLAN)                       */}
       {/* ========================================================================= */}
-      {activeTab === 'menu' && (
+      {activeTab === 'menu' && (() => {
+        const dynamicPlans = Object.entries(config.plans || {})
+          .filter(([key, p]) => key !== 'customizable' && p.kind !== 'builder')
+          .sort(([, a], [, b]) => (a.sortOrder ?? 500) - (b.sortOrder ?? 500))
+          .map(([key, p]) => ({ ...p, key }));
+
+        const activePlanKey = dynamicPlans.some((p) => p.key === selectedPlan)
+          ? selectedPlan
+          : (dynamicPlans[0]?.key || 'standard');
+        const activePlan = config.plans?.[activePlanKey];
+        const comp = activePlan?.components;
+        const sabziCount = comp?.sabji ?? activePlan?.sabziChoices ?? (activePlanKey === 'basic' ? 1 : 2);
+        const hasSatSpecial = Boolean(comp?.saturdaySpecial ?? (activePlanKey === 'premium'));
+        const isDailyRaita = comp?.raitaFrequency === 'daily' || (!comp && activePlanKey === 'premium');
+        const hasSweet = (comp?.sweetDishFrequency && comp.sweetDishFrequency !== 'none') || (!comp && activePlanKey === 'premium');
+        const allowedDays = activePlan?.allowedDeliveryDays?.length ? activePlan.allowedDeliveryDays : days;
+        const planWeeklyMenu = config.weeklyMenus?.[activePlanKey] || getDefaultWeeklyMenuForPlan(config, activePlanKey);
+        const dayMenu = planWeeklyMenu[selectedDay] || { sabziOptions: [], sabziSet1: [], sabziSet2: [], roti: comp?.roti ?? 8 };
+
+        const pillThemes = [
+          { idle: 'text-emerald-700', active: 'bg-emerald-600 text-white' },
+          { idle: 'text-blue-700', active: 'bg-blue-600 text-white' },
+          { idle: 'text-purple-700', active: 'bg-purple-600 text-white' },
+          { idle: 'text-rose-700', active: 'bg-rose-600 text-white' },
+          { idle: 'text-amber-700', active: 'bg-amber-600 text-white' },
+          { idle: 'text-teal-700', active: 'bg-teal-600 text-white' },
+        ];
+
+        return (
         <div className="space-y-6 sm:space-y-8">
           <section className="bg-white rounded-3xl border border-stone-200/60 p-6 sm:p-8 lg:p-10 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.03)] space-y-6">
-            <div className="border-b border-stone-100 pb-5 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-              <div>
-                <span className="text-[10px] font-extrabold tracking-widest text-blue-800 bg-blue-100 border border-blue-200 px-2.5 py-0.5 rounded-md uppercase">
-                  Weekly Dispatch
-                </span>
-                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 mt-1">
-                  Weekly Menu Schedule
-                </h2>
-                <p className="text-stone-500 text-xs mt-0.5">
-                  Configure recipes, roti sizes, and specials served to subscribers for every weekday.
-                </p>
+            <div className="border-b border-stone-100 pb-5 flex flex-col gap-4">
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+                <div>
+                  <span className="text-[10px] font-extrabold tracking-widest text-blue-800 bg-blue-100 border border-blue-200 px-2.5 py-0.5 rounded-md uppercase">
+                    Weekly Dispatch
+                  </span>
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 mt-1">
+                    Weekly Menu Schedule
+                  </h2>
+                  <p className="text-stone-500 text-xs mt-0.5">
+                    Configure weekday dishes, roti counts, and specials dynamically for every subscription plan.
+                  </p>
+                </div>
+
+                {activePlan && (
+                  <div className="flex flex-wrap items-center gap-1.5 bg-stone-50 border border-stone-200/80 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-stone-700">
+                    <span className="font-bold text-stone-900">{activePlan.name}:</span>
+                    <span>🫓 {comp?.roti ?? activePlan.roti ?? 0} Roti</span>
+                    <span>·</span>
+                    <span>🍲 {sabziCount} Sabzi</span>
+                    {(comp?.dal ?? 0) > 0 && <><span>·</span><span>🥣 {comp?.dal} Dal</span></>}
+                    {(comp?.rice ?? 0) > 0 && <><span>·</span><span>🍚 {comp?.rice} Rice</span></>}
+                    {hasSatSpecial && <><span>·</span><span>⭐ Sat Special</span></>}
+                  </div>
+                )}
               </div>
 
-              {/* Tier Switcher Pills with Distinct Colors */}
-              <div className="flex gap-1.5 p-1 bg-stone-100 rounded-xl self-start sm:self-auto">
-                {[
-                  { tier: 'basic', color: 'text-emerald-700', active: 'bg-emerald-600 text-white' },
-                  { tier: 'standard', color: 'text-blue-700', active: 'bg-blue-600 text-white' },
-                  { tier: 'premium', color: 'text-purple-700', active: 'bg-purple-600 text-white' },
-                ].map(({ tier, color, active }) => (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => setSelectedPlan(tier as any)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition ${
-                      selectedPlan === tier ? `${active} shadow-sm` : `${color} hover:bg-white/80`
-                    }`}
-                  >
-                    {tier} Plan
-                  </button>
-                ))}
+              {/* Dynamic Plan Switcher Pills */}
+              <div className="flex flex-wrap gap-1.5 p-1.5 bg-stone-100 rounded-xl w-fit">
+                {dynamicPlans.map((planItem, idx) => {
+                  const theme = pillThemes[idx % pillThemes.length];
+                  const isSelected = activePlanKey === planItem.key;
+                  return (
+                    <button
+                      key={planItem.key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPlan(planItem.key);
+                        if (!config.weeklyMenus?.[planItem.key]) {
+                          const updated: MenuConfig = { ...config, weeklyMenus: { ...config.weeklyMenus } };
+                          ensurePlanWeeklyMenu(updated, planItem.key);
+                          setConfig(updated);
+                        }
+                      }}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                        isSelected ? `${theme.active} shadow-sm` : `${theme.idle} hover:bg-white/80`
+                      }`}
+                    >
+                      <span>{planItem.name}</span>
+                      {planItem.status && planItem.status !== 'active' && (
+                        <span className="text-[9px] uppercase opacity-75">({planItem.status})</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1133,6 +1231,7 @@ const AdminMenu: React.FC = () => {
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {days.map((day) => {
                 const isActive = selectedDay === day;
+                const isDayAllowed = allowedDays.includes(day);
                 return (
                   <button
                     key={day}
@@ -1141,30 +1240,33 @@ const AdminMenu: React.FC = () => {
                     className={`py-2 px-3 rounded-xl text-xs font-bold capitalize transition text-center border ${
                       isActive
                         ? 'bg-blue-700 border-blue-700 text-white shadow-sm'
-                        : 'bg-stone-50/70 border-stone-200/70 text-stone-700 hover:bg-stone-100'
+                        : isDayAllowed
+                        ? 'bg-stone-50/70 border-stone-200/70 text-stone-700 hover:bg-stone-100'
+                        : 'bg-stone-50/40 border-dashed border-stone-200 text-stone-400 hover:bg-stone-100'
                     }`}
                   >
                     {day}
+                    {!isDayAllowed && <span className="block text-[9px] font-normal">Off</span>}
                   </button>
                 );
               })}
             </div>
 
-            {/* Editing Card for Day & Tier */}
+            {/* Editing Card for Day & Plan */}
             <div className="pt-4 border-t border-stone-100 space-y-6">
               
-              {/* Special Handler for Saturday on Premium */}
-              {selectedDay === 'saturday' && selectedPlan === 'premium' ? (
+              {/* Saturday Special Handler (for any plan with Saturday Special enabled) */}
+              {selectedDay === 'saturday' && hasSatSpecial ? (
                 <div className="space-y-6">
                   <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-250 flex items-center justify-between">
                     <div>
-                      <h4 className="font-bold text-amber-950 text-sm">Chef's Saturday Special Toggle</h4>
-                      <p className="text-xs text-amber-800 mt-0.5">When toggled, subscribers pick a special weekend item instead of standard weekday meals.</p>
+                      <h4 className="font-bold text-amber-950 text-sm">Chef&apos;s Saturday Special Toggle</h4>
+                      <p className="text-xs text-amber-800 mt-0.5">When enabled, {activePlan?.name || activePlanKey} subscribers pick a Saturday special dish instead of standard weekday sabzis.</p>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer shrink-0">
                       <input
                         type="checkbox"
-                        checked={!!config.weeklyMenus.premium.saturday.isSaturdaySpecial}
+                        checked={!!dayMenu.isSaturdaySpecial}
                         onChange={(e) => updateMenuField('isSaturdaySpecial', e.target.checked)}
                         className="sr-only peer"
                       />
@@ -1172,31 +1274,35 @@ const AdminMenu: React.FC = () => {
                     </label>
                   </div>
 
-                  {config.weeklyMenus.premium.saturday.isSaturdaySpecial && (
+                  {dayMenu.isSaturdaySpecial && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                       <div className="p-4 rounded-2xl bg-white border border-amber-200">
-                        {renderArrayFieldManager('Special Dishes Options', 'specialFoodOptions', config.weeklyMenus.premium.saturday.specialFoodOptions || [], 'Special Dish')}
+                        {renderArrayFieldManager('Special Dishes Options', 'specialFoodOptions', dayMenu.specialFoodOptions || [], 'Special Dish')}
                       </div>
                       <div className="p-4 rounded-2xl bg-white border border-amber-200">
-                        {renderArrayFieldManager('Weekend Desserts', 'dessertOptions', config.weeklyMenus.premium.saturday.dessertOptions || [], 'Dessert')}
+                        {renderArrayFieldManager('Weekend Desserts', 'dessertOptions', dayMenu.dessertOptions || [], 'Dessert')}
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                /* Regular Day Setup */
+                /* Regular Day Setup driven by plan components */
                 <div className="space-y-6">
-                  {selectedPlan === 'basic' ? (
+                  {sabziCount === 0 ? (
+                    <div className="p-5 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs font-semibold text-amber-900">
+                      This plan includes <strong>0 Sabzi</strong>. No daily sabzi options are required.
+                    </div>
+                  ) : sabziCount === 1 ? (
                     <div className="p-5 rounded-2xl bg-white border border-stone-200/70">
-                      {renderArrayFieldManager('Sabzi Options List', 'sabziOptions', config.weeklyMenus.basic[selectedDay].sabziOptions || [], 'Sabzi')}
+                      {renderArrayFieldManager('Sabzi Options List', 'sabziOptions', dayMenu.sabziOptions || dayMenu.sabziSet1 || [], 'Sabzi')}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                       <div className="p-5 rounded-2xl bg-white border border-stone-200/70">
-                        {renderArrayFieldManager('Sabzi Set 1 Options', 'sabziSet1', config.weeklyMenus[selectedPlan][selectedDay].sabziSet1 || [], 'Sabzi')}
+                        {renderArrayFieldManager('Sabzi Set 1 Options', 'sabziSet1', dayMenu.sabziSet1 || dayMenu.sabziOptions || [], 'Sabzi')}
                       </div>
                       <div className="p-5 rounded-2xl bg-white border border-stone-200/70">
-                        {renderArrayFieldManager('Sabzi Set 2 Options', 'sabziSet2', config.weeklyMenus[selectedPlan][selectedDay].sabziSet2 || [], 'Sabzi')}
+                        {renderArrayFieldManager('Sabzi Set 2 Options', 'sabziSet2', dayMenu.sabziSet2 || [], 'Sabzi')}
                       </div>
                     </div>
                   )}
@@ -1206,18 +1312,18 @@ const AdminMenu: React.FC = () => {
                       <label className="text-xs font-semibold text-stone-700 block">Default Roti Count</label>
                       <NumberInput
                         min={0}
-                        value={config.weeklyMenus[selectedPlan][selectedDay].roti}
+                        value={dayMenu.roti ?? comp?.roti ?? 8}
                         onChange={(val) => updateMenuField('roti', val)}
                         className="px-3.5 py-2 w-full border border-stone-200 rounded-xl font-semibold text-sm focus:outline-none focus:border-stone-900 bg-white"
                       />
                     </div>
 
-                    {selectedPlan === 'premium' ? (
+                    {isDailyRaita ? (
                       <div className="space-y-1.5">
                         <label className="text-xs font-semibold text-stone-700 block">Daily Raita Dish</label>
                         <input
                           type="text"
-                          value={config.weeklyMenus.premium[selectedDay].raitaType || ''}
+                          value={dayMenu.raitaType || ''}
                           onChange={(e) => updateMenuField('raitaType', e.target.value)}
                           className="px-3.5 py-2 w-full border border-stone-200 rounded-xl font-semibold text-sm focus:outline-none focus:border-stone-900 bg-white"
                           placeholder="Boondi Raita, Cucumber Raita"
@@ -1225,24 +1331,31 @@ const AdminMenu: React.FC = () => {
                       </div>
                     ) : (
                       <div className="border border-stone-200 rounded-xl p-3 flex items-center justify-between bg-stone-50/50">
-                        <label htmlFor="raita-toggle" className="text-xs font-semibold text-stone-700 cursor-pointer">Include Raita Side</label>
+                        <label htmlFor="raita-toggle" className="text-xs font-semibold text-stone-700 cursor-pointer">
+                          Include Raita Side
+                          {comp?.raitaFrequency === 'none' && (
+                            <span className="block text-[10px] font-normal text-stone-400">Plan default: None</span>
+                          )}
+                        </label>
                         <input
                           type="checkbox"
                           id="raita-toggle"
-                          checked={!!config.weeklyMenus[selectedPlan][selectedDay].raita}
+                          checked={!!dayMenu.raita}
                           onChange={(e) => updateMenuField('raita', e.target.checked)}
                           className="h-4 w-4 rounded text-stone-900 focus:ring-0 border-stone-300 cursor-pointer"
                         />
                       </div>
                     )}
 
-                    {selectedPlan === 'premium' && selectedDay === 'wednesday' && (
+                    {hasSweet && (selectedDay === 'wednesday' || selectedDay === 'saturday') && (
                       <div className="border border-stone-200 rounded-xl p-3 flex items-center justify-between bg-stone-50/50">
-                        <label htmlFor="dessert-toggle" className="text-xs font-semibold text-stone-700 cursor-pointer">Wednesday Dessert</label>
+                        <label htmlFor="dessert-toggle" className="text-xs font-semibold text-stone-700 cursor-pointer capitalize">
+                          {selectedDay} Dessert
+                        </label>
                         <input
                           type="checkbox"
                           id="dessert-toggle"
-                          checked={!!config.weeklyMenus.premium[selectedDay].dessert}
+                          checked={!!dayMenu.dessert}
                           onChange={(e) => updateMenuField('dessert', e.target.checked)}
                           className="h-4 w-4 rounded text-stone-900 focus:ring-0 border-stone-300 cursor-pointer"
                         />
@@ -1255,7 +1368,8 @@ const AdminMenu: React.FC = () => {
             </div>
           </section>
         </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* TAB 4: DYNAMIC SUBSCRIPTION PLANS & BUILDER                               */}
