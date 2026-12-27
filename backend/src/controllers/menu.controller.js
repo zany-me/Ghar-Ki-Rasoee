@@ -178,7 +178,7 @@ class MenuController {
    */
   static async getMenuImages(req, res) {
     try {
-      const config = await MenuModel.getMenuConfig();
+      const config = await MenuModel.getMenuConfig(true);
       ResponseUtil.send(res, 200, "Menu images retrieved successfully", {
         menuImages: config.menuImages || {
           vancouver: "/For-Vancouver-Burnaby-Richmond-New-Westminster-Langley.jpeg",

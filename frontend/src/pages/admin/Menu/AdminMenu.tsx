@@ -128,10 +128,7 @@ interface MenuConfig {
   plans: Record<string, PlanConfig>;
   customPricingConfig: CustomPricingRules;
   weeklyMenus: Record<string, WeeklyMenuConfig>;
-  menuImages?: {
-    vancouver: string;
-    others: string;
-  };
+  menuImages?: Record<string, string>;
   deliveryFeeSettings?: {
     minAmountForFreeDelivery: number;
     deliveryFee: number;
@@ -153,17 +150,14 @@ const AdminMenu: React.FC = () => {
   const [selectedPlan, setSelectedPlan] = useState<string>('standard');
   const [selectedDay, setSelectedDay] = useState<'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'>('monday');
 
-  const [uploadingVancouver, setUploadingVancouver] = useState(false);
-  const [uploadingOthers, setUploadingOthers] = useState(false);
+  const [uploadingZone, setUploadingZone] = useState<string | null>(null);
 
   const days: ('monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday')[] = [
     'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
   ];
 
-  const handleImageUpload = async (file: File, type: 'vancouver' | 'others') => {
-    const isVancouver = type === 'vancouver';
-    if (isVancouver) setUploadingVancouver(true);
-    else setUploadingOthers(true);
+  const handleImageUpload = async (file: File, zoneKey: string) => {
+    setUploadingZone(zoneKey);
 
     try {
       const token = await user?.getIdToken();
@@ -184,13 +178,12 @@ const AdminMenu: React.FC = () => {
           return {
             ...prev,
             menuImages: {
-              vancouver: prev.menuImages?.vancouver || '',
-              others: prev.menuImages?.others || '',
-              [type]: downloadUrl
+              ...(prev.menuImages || {}),
+              [zoneKey]: downloadUrl
             }
           };
         });
-        toast.success("Image uploaded to Cloudinary successfully! Remember to save changes.");
+        toast.success("Zone menu image uploaded! Click 'Save Configuration' to publish.");
       } else {
         toast.error("Upload failed. Invalid response from server.");
       }
@@ -199,8 +192,7 @@ const AdminMenu: React.FC = () => {
       const errMsg = error.response?.data?.message || error.message;
       toast.error(`Upload failed: ${errMsg}`);
     } finally {
-      if (isVancouver) setUploadingVancouver(false);
-      else setUploadingOthers(false);
+      setUploadingZone(null);
     }
   };
 
@@ -1379,103 +1371,119 @@ const AdminMenu: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 5: MENU SHEETS (IMAGE UPLOADS) (Rose Theme)                           */}
+      {/* TAB 5: DYNAMIC ZONE MENU SHEETS (IMAGE UPLOADS) (Rose Theme)              */}
       {/* ========================================================================= */}
-      {activeTab === 'images' && (
+      {activeTab === 'images' && (() => {
+        const zoneEntries = Object.entries(config.cityCategories || {});
+        const sheetList = zoneEntries.length > 0
+          ? zoneEntries.map(([zoneKey, zone]) => {
+              const direct = config.menuImages?.[zoneKey];
+              const legacyFallback =
+                zoneKey === 'far'
+                  ? config.menuImages?.vancouver
+                  : zoneKey === 'local'
+                  ? config.menuImages?.others
+                  : '';
+              return {
+                zoneKey,
+                title: `${zone.name || zoneKey} Menu`,
+                cities: zone.cities || [],
+                imageUrl: direct || legacyFallback || '',
+                isInherited: !direct && Boolean(legacyFallback),
+              };
+            })
+          : [
+              { zoneKey: 'local', title: 'Local Cities Menu', cities: ['Surrey'], imageUrl: config.menuImages?.local || config.menuImages?.others || '', isInherited: false },
+              { zoneKey: 'far', title: 'Far Cities Menu', cities: ['Vancouver'], imageUrl: config.menuImages?.far || config.menuImages?.vancouver || '', isInherited: false },
+            ];
+
+        return (
         <div className="space-y-8">
           <section className="bg-white rounded-3xl border border-stone-200/60 p-6 sm:p-8 lg:p-10 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.03)] space-y-6">
-            <div className="border-b border-stone-100 pb-5">
-              <span className="text-[10px] font-extrabold tracking-widest text-rose-800 bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-md uppercase">
-                Public Collateral
-              </span>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 mt-1">
-                Weekly Visual Menu Sheets
-              </h2>
-              <p className="text-stone-500 text-xs mt-1">
-                Upload image assets displayed on the public customer /menu page based on the visitor&apos;s city.
-              </p>
+            <div className="border-b border-stone-100 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-extrabold tracking-widest text-rose-800 bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-md uppercase">
+                  Zone-Specific Collateral
+                </span>
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 mt-1">
+                  Weekly Visual Menu Sheets (Per Zone)
+                </h2>
+                <p className="text-stone-500 text-xs mt-1">
+                  Upload a dedicated menu sheet for each delivery zone. Visitors on /menu automatically see the sheet for their selected city&apos;s zone.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('cities')}
+                className="text-xs font-bold text-teal-700 hover:underline self-start sm:self-auto"
+              >
+                Manage Zones →
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-              {/* Sheet 1: Vancouver, Burnaby, Richmond, New Westminster */}
-              <div className="p-5 sm:p-6 rounded-2xl border border-rose-200/80 border-l-4 border-l-rose-500 bg-gradient-to-br from-rose-50/20 via-white to-white space-y-4">
-                <div>
-                  <h3 className="font-bold text-stone-900 text-sm">Vancouver &amp; Core Cities Menu</h3>
-                  <p className="text-xs text-stone-500 mt-0.5">Shown to users visiting from Vancouver, Burnaby, Richmond, New Westminster, and Langley.</p>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="aspect-[4/3] bg-stone-100 rounded-xl overflow-hidden border border-stone-200 flex items-center justify-center">
-                    {config.menuImages?.vancouver ? (
-                      <img src={config.menuImages.vancouver} alt="Vancouver Menu" className="w-full h-full object-contain" />
-                    ) : (
-                      <span className="text-xs text-stone-400 font-medium">No image uploaded</span>
-                    )}
+            <div className="flex flex-wrap gap-4">
+              {sheetList.map((sheet) => (
+                <div
+                  key={sheet.zoneKey}
+                  className="flex-1 basis-full sm:basis-[calc(50%-0.5rem)] xl:basis-[calc(25%-0.75rem)] min-w-[260px] p-4 sm:p-5 rounded-2xl border border-rose-200/80 border-l-4 border-l-rose-500 bg-gradient-to-br from-rose-50/20 via-white to-white space-y-3.5 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-bold text-stone-900 text-sm truncate">{sheet.title}</h3>
+                      <span className="text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 shrink-0">
+                        {sheet.zoneKey}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-stone-500 mt-1 line-clamp-2">
+                      {sheet.cities.length > 0
+                        ? `Shown for: ${sheet.cities.join(', ')}`
+                        : 'No cities assigned to this zone yet.'}
+                    </p>
                   </div>
 
-                  <div className="flex gap-2">
-                    <input
-                      type="file"
-                      id="upload-vancouver"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleImageUpload(file, 'vancouver');
-                      }}
-                    />
-                    <label
-                      htmlFor="upload-vancouver"
-                      className="px-4 py-2 bg-rose-700 text-white rounded-xl text-xs font-semibold hover:bg-rose-800 transition cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Image size={13} />
-                      <span>{uploadingVancouver ? 'Uploading...' : 'Upload Image'}</span>
-                    </label>
+                  <div className="space-y-3">
+                    <div className="aspect-[4/3] bg-stone-100 rounded-xl overflow-hidden border border-stone-200 flex items-center justify-center relative">
+                      {sheet.imageUrl ? (
+                        <>
+                          <img src={sheet.imageUrl} alt={sheet.title} className="w-full h-full object-contain" />
+                          {sheet.isInherited && (
+                            <span className="absolute bottom-2 left-2 bg-stone-900/75 text-white text-[9px] font-bold px-2 py-0.5 rounded-md">
+                              Fallback image — upload custom sheet
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-xs text-stone-400 font-medium text-center px-3">No menu sheet uploaded for this zone</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="file"
+                        id={`upload-zone-${sheet.zoneKey}`}
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleImageUpload(file, sheet.zoneKey);
+                        }}
+                      />
+                      <label
+                        htmlFor={`upload-zone-${sheet.zoneKey}`}
+                        className="flex-1 justify-center px-3.5 py-2 bg-rose-700 text-white rounded-xl text-xs font-semibold hover:bg-rose-800 transition cursor-pointer flex items-center gap-1.5"
+                      >
+                        <Image size={13} />
+                        <span>{uploadingZone === sheet.zoneKey ? 'Uploading...' : 'Upload Image'}</span>
+                      </label>
+                    </div>
                   </div>
                 </div>
-              </div>
-
-              {/* Sheet 2: Remaining Cities */}
-              <div className="p-5 sm:p-6 rounded-2xl border border-rose-200/80 border-l-4 border-l-rose-500 bg-gradient-to-br from-rose-50/20 via-white to-white space-y-4">
-                <div>
-                  <h3 className="font-bold text-stone-900 text-sm">Surrey, Delta &amp; Other Cities Menu</h3>
-                  <p className="text-xs text-stone-500 mt-0.5">Shown to visitors across Surrey, Delta, Abbotsford, and all other serviced locations.</p>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="aspect-[4/3] bg-stone-100 rounded-xl overflow-hidden border border-stone-200 flex items-center justify-center">
-                    {config.menuImages?.others ? (
-                      <img src={config.menuImages.others} alt="Other Cities Menu" className="w-full h-full object-contain" />
-                    ) : (
-                      <span className="text-xs text-stone-400 font-medium">No image uploaded</span>
-                    )}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="file"
-                      id="upload-others"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleImageUpload(file, 'others');
-                      }}
-                    />
-                    <label
-                      htmlFor="upload-others"
-                      className="px-4 py-2 bg-rose-700 text-white rounded-xl text-xs font-semibold hover:bg-rose-800 transition cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Image size={13} />
-                      <span>{uploadingOthers ? 'Uploading...' : 'Upload Image'}</span>
-                    </label>
-                  </div>
-                </div>
-              </div>
+              ))}
             </div>
           </section>
         </div>
-      )}
+        );
+      })()}
 
     </div>
   );

@@ -13,7 +13,7 @@ const Menu: React.FC = () => {
   const { selectedCity, selectCity, supportedCities, cityCategories, selectedCategory, openCityModal } = useCity();
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const [menuImages, setMenuImages] = useState<{ vancouver: string; others: string }>({
+  const [menuImages, setMenuImages] = useState<Record<string, string>>({
     vancouver: '/For-Vancouver-Burnaby-Richmond-New-Westminster-Langley.jpeg',
     others: '/remaining-city.jpeg'
   });
@@ -62,14 +62,16 @@ const Menu: React.FC = () => {
     displayCities.some(dc => dc.toLowerCase() === pc.toLowerCase())
   ).slice(0, 8);
 
-  // Determine if specific menu image should be shown (local category or specific cities)
-  const isSpecificCity = selectedCity 
-    ? (selectedCategory === 'local' || SPECIFIC_CITIES.includes(selectedCity.toLowerCase().trim()))
+  // Resolve zone-specific menu sheet first, then legacy fallback
+  const isSpecificCity = selectedCity
+    ? (selectedCategory === 'far' || SPECIFIC_CITIES.includes(selectedCity.toLowerCase().trim()))
     : false;
 
-  const menuImageSrc = isSpecificCity 
-    ? menuImages.vancouver
-    : menuImages.others;
+  const zoneSpecificImage = selectedCategory ? menuImages[selectedCategory] : undefined;
+  const menuImageSrc = zoneSpecificImage
+    || (isSpecificCity ? menuImages.vancouver : menuImages.others)
+    || menuImages.others
+    || menuImages.vancouver;
 
   const getMenuImageName = (src: string, defaultName: string) => {
     if (!src) return defaultName;
@@ -83,9 +85,10 @@ const Menu: React.FC = () => {
     }
   };
 
-  const menuImageName = isSpecificCity
-    ? getMenuImageName(menuImages.vancouver, 'For-Vancouver-Burnaby-Richmond-New-Westminster-Langley.jpeg')
-    : getMenuImageName(menuImages.others, 'remaining-city.jpeg');
+  const menuImageName = getMenuImageName(
+    menuImageSrc,
+    selectedCategory ? `${selectedCategory}-menu.jpeg` : 'menu.jpeg'
+  );
 
 
   return (
